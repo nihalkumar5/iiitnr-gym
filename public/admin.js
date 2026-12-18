@@ -252,6 +252,25 @@ function initSlotEditors() {
   document.querySelectorAll(".slot-editor").forEach(initSlotEditor);
 }
 
+// ---------- Unsaved-changes bar (Settings) ----------
+function setDirty(on) {
+  $("adminSettingsForm")?.classList.toggle("dirty", on);
+  if (!on && $("settingsMsg")) $("settingsMsg").className = "hidden";
+}
+const settingsForm = $("adminSettingsForm");
+if (settingsForm) {
+  settingsForm.addEventListener("input", () => setDirty(true));
+  settingsForm.addEventListener("change", () => setDirty(true));
+  settingsForm.addEventListener("click", (e) => {
+    if (e.target.closest(".se-add, .se-remove")) setDirty(true);
+  });
+}
+on("discardSettingsBtn", "click", async () => {
+  setDirty(false);
+  latestSnapshot = await api("/api/status").catch(() => latestSnapshot);
+  renderAdminView();
+});
+
 // ---------- Lock / unlock ----------
 async function renderAdminView() {
   let authData = null;
@@ -541,8 +560,9 @@ on("adminSettingsForm", "submit", async (e) => {
       }),
     });
     if (newPin) setAdminPin(newPin);
-    msg.className = "success-text";
-    msg.textContent = "Settings saved.";
+    msg.className = "hidden";
+    setDirty(false);
+    toast("Settings saved");
     refresh();
   } catch (err) {
     msg.className = "error-text";

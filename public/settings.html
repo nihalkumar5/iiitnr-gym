@@ -159,8 +159,10 @@
               </div>
             </section>
 
-            <div class="save-bar">
+            <div class="save-bar" role="region" aria-label="Unsaved changes">
+              <span class="save-note"><span class="save-dot"></span>Unsaved changes</span>
               <div id="settingsMsg" class="hidden"></div>
+              <button type="button" id="discardSettingsBtn" class="btn btn-ghost">Discard</button>
               <button type="submit" class="btn btn-primary">Save changes</button>
             </div>
           </form>
