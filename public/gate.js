@@ -95,9 +95,10 @@ function renderLiveTables() {
       const exitCol = isInside
         ? `<span class="badge badge-green">Inside</span>`
         : `${escapeHtml(fmtTime(row.exit_time))} <span style="color:var(--ink-3)">· ${row.duration_minutes ?? 0} min</span>`;
-      const methodText = row.exit_method
-        ? `${row.entry_method} / ${row.exit_method}`
-        : row.entry_method;
+      const methodText = [row.entry_method, row.exit_method]
+          .filter(Boolean)
+          .map((m) => (m === "QR" ? "QR" : m[0] + m.slice(1).toLowerCase()))
+          .join(" / ");
       const actionCell = isInside
         ? `<button class="btn btn-ghost btn-xs" onclick="forceExit(${row.visit_id})">Check out</button>`
         : `<span class="badge badge-gray">Done</span>`;

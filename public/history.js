@@ -29,9 +29,10 @@ async function loadHistory() {
         const badge = isInside
           ? `<span class="badge badge-green">Inside</span>`
           : `<span class="badge badge-gray">Done</span>`;
-        const methodText = v.exit_method
-          ? `${v.entry_method} / ${v.exit_method}`
-          : v.entry_method;
+        const methodText = [v.entry_method, v.exit_method]
+          .filter(Boolean)
+          .map((m) => (m === "QR" ? "QR" : m[0] + m.slice(1).toLowerCase()))
+          .join(" / ");
         const bg = avatarColor(v.name);
         const ini = initials(v.name);
         return `

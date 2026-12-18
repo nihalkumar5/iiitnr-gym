@@ -4332,3 +4332,5 @@ body[data-page="admin"] .page-header .eyebrow::before {
   75% { translate: 6px; }
 }
 @media (max-width: 860px) { .pin-row .pin-text span { display: none; } }
+
+.badge-method { text-transform: none; }
