@@ -66,7 +66,7 @@ initShell(
     hasAccess = Boolean(auth.isAdmin);
     $("historyRestrictedBox").classList.toggle("hidden", hasAccess);
     $("historyContent").classList.toggle("hidden", !hasAccess);
-    $("exportCsvBtn").classList.toggle("hidden", !hasAccess);
+    document.querySelector(".export-group")?.classList.toggle("hidden", !hasAccess);
     if (hasAccess) loadHistory();
   }
 );
@@ -92,6 +92,10 @@ $("clearHistoryFiltersBtn").addEventListener("click", () => {
   });
   // initialized via onAuthReady
 });
+$("exportPdfBtn").addEventListener("click", () => {
+  window.location.href = `/api/visits/export.pdf?${getHistoryQuery()}`;
+});
+
 $("exportCsvBtn").addEventListener("click", () => {
   window.location.href = `/api/visits/export?${getHistoryQuery()}`;
 });

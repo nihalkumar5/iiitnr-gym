@@ -85,41 +85,26 @@
         </div>
 
         <div id="adminDashboard" class="hidden">
-          <div class="stats-grid">
-            <div class="stat-card dark">
-              <div class="stat-card-top">
-                <span class="label">Inside now</span>
-                <div class="stat-icon"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
-              </div>
-              <strong id="admInside">0</strong>
+          <section class="dash-hero">
+            <div class="dh-top">
+              <span class="dh-label"><span class="pulse-dot"></span>Inside now</span>
+              <span id="dashHeroSession" class="dh-chip">Gym hours</span>
             </div>
-            <div class="stat-card">
-              <div class="stat-card-top">
-                <span class="label">Visits today</span>
-                <div class="stat-icon"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
-              </div>
-              <strong id="admToday">0</strong>
-            </div>
-            <div class="stat-card">
-              <div class="stat-card-top">
-                <span class="label">Members</span>
-                <div class="stat-icon"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg></div>
-              </div>
-              <strong id="admTotalStudents">0</strong>
-            </div>
-            <div class="stat-card">
-              <div class="stat-card-top">
-                <span class="label">Banned</span>
-                <div class="stat-icon red"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg></div>
-              </div>
-              <strong id="admBanned">0</strong>
-            </div>
+            <div class="dh-num"><strong id="admInside">0</strong><span id="dashCap">/ 40</span></div>
+            <div class="dh-bar"><span id="dashBar" style="width:0%"></span></div>
+            <p id="dashHeroSub" class="dh-sub">Quiet right now</p>
+          </section>
+
+          <div class="dash-mini">
+            <div><strong id="admToday">0</strong><span>Visits today</span></div>
+            <div><strong id="admTotalStudents">0</strong><span>Members</span></div>
+            <div><strong id="admBanned">0</strong><span>Banned</span></div>
           </div>
 
           <div class="dash-actions">
-            <a href="/gate" class="quick"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></span><span><strong>Open scanner</strong><small>Check members in or out</small></span></a>
-            <a href="/members#add" class="quick"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg></span><span><strong>Add a member</strong><small>Register a new student</small></span></a>
-            <a href="/history" class="quick"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></span><span><strong>Visit history</strong><small>Search and export CSV</small></span></a>
+            <a href="/gate" class="quick"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></span><span><strong>Scan</strong><small>Check members in or out</small></span></a>
+            <a href="/members#add" class="quick"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg></span><span><strong>Add member</strong><small>Register a new student</small></span></a>
+            <a href="/history" class="quick"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></span><span><strong>Reports</strong><small>Export PDF or CSV</small></span></a>
           </div>
 
           <div class="dash-grid">

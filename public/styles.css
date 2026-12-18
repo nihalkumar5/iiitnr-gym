@@ -3705,3 +3705,92 @@ label.stage-btn { flex-direction: column; color: #fff; }
 
 .slot-editors { grid-template-columns: minmax(0, 1fr); }
 .se-row { grid-template-columns: minmax(0, 170px) auto minmax(0, 170px) 32px; justify-content: start; }
+
+/* ==========================================================================
+   DASHBOARD — premium hero, mini stats, compact actions, stronger chart
+   ========================================================================== */
+.dash-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 22px 22px 20px;
+  border-radius: 28px;
+  background: var(--brand-grad);
+  color: #fff;
+  box-shadow: 0 24px 48px -24px rgba(255, 90, 31, 0.55);
+  animation: rise 0.45s var(--ease);
+}
+.dash-hero::after {
+  content: "";
+  position: absolute;
+  right: -70px;
+  top: -70px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  border: 28px solid rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}
+.dh-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dh-label { display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 600; color: rgba(255, 255, 255, 0.9); }
+.dash-hero .pulse-dot { background: #fff; animation-name: pulseWhite; }
+.dh-chip {
+  height: 28px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.dh-num { position: relative; z-index: 1; display: flex; align-items: baseline; gap: 8px; margin-top: 18px; }
+.dh-num strong {
+  display: block;
+  margin: 0;
+  font-family: var(--font);
+  font-size: 4.2rem;
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.06em;
+  color: #fff;
+}
+.dh-num span { font-size: 1.2rem; font-weight: 500; color: rgba(255, 255, 255, 0.75); font-variant-numeric: tabular-nums; }
+.dh-bar { position: relative; z-index: 1; height: 8px; margin-top: 18px; border-radius: 99px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
+.dh-bar span { display: block; height: 100%; border-radius: inherit; background: #fff; transition: width 0.8s var(--ease); }
+.dh-sub { position: relative; z-index: 1; margin-top: 10px; font-size: 0.86rem; color: rgba(255, 255, 255, 0.9); }
+
+.dash-mini {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
+}
+.dash-mini > div { padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.dash-mini > div + div { border-left: 1px solid var(--line); }
+.dash-mini strong { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.dash-mini span { font-size: 0.76rem; color: var(--ink-3); }
+
+.hc-col .hc-bar { background: var(--surface-3); }
+.hc-col:not(.zero) .hc-bar { background: linear-gradient(180deg, #ff9645 0%, #ff5a1f 100%); }
+.hc-col.now .hc-bar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--brand); }
+.hc-col.zero .hc-bar { height: 4px !important; }
+.hour-chart { border-bottom: 1px dashed var(--line-2); padding-bottom: 2px; }
+
+@media (max-width: 860px) {
+  .dash-hero { padding: 20px; border-radius: 26px; }
+  .dh-num strong { font-size: 3.6rem; }
+  .dash-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .quick { flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 14px 8px; }
+  .quick small { display: none; }
+  .quick strong { font-size: 0.8rem; }
+  .quick-ic { width: 44px; height: 44px; border-radius: 14px; }
+  .dash-mini strong { font-size: 1.3rem; }
+  .dash-mini > div { padding: 12px 14px; }
+}
+
+.export-group { display: inline-flex; gap: 6px; }

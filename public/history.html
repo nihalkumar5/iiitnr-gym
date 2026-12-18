@@ -55,7 +55,10 @@
           <h2>History</h2>
           <p>Every check-in and check-out, with time spent.</p>
         </div>
-        <div class="header-actions"><button id="exportCsvBtn" class="btn btn-primary btn-sm"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Export CSV</span></button><div id="authUserPill" class="account hidden">
+        <div class="header-actions"><div class="export-group">
+          <button id="exportPdfBtn" class="btn btn-primary btn-sm"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>PDF</span></button>
+          <button id="exportCsvBtn" class="btn btn-ghost btn-sm"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>CSV</span></button>
+        </div><div id="authUserPill" class="account hidden">
           <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
             <span id="accountAvatar" class="account-avatar">U</span>
           </button>

@@ -40,6 +40,22 @@ function renderDashboard(snap) {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   setText("dashDate", `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]}`);
 
+  // Hero: how full the gym is right now
+  const cap = snap.maxCapacity || 40;
+  const pct = Math.min(100, Math.round(((snap.insideCount || 0) / cap) * 100));
+  setText("dashCap", `/ ${cap}`);
+  if ($("dashBar")) $("dashBar").style.width = `${pct}%`;
+  const crowd = snap.insideCount >= cap ? "Full" : pct >= 75 ? "Busy" : pct >= 40 ? "Moderate" : "Quiet";
+  const t = snap.timing;
+  const until = t?.activeRange ? String(t.activeRange).split(/\s*[–-]\s*/).pop() : "";
+  setText("dashHeroSub", `${crowd} right now · ${pct}% full`);
+  setText(
+    "dashHeroSession",
+    !t || t.activeSession === "Closed"
+      ? "Closed"
+      : `${t.activeSession === "Mixed" ? "Everyone" : `${t.activeSession} hours`}${until ? ` · until ${until}` : ""}`
+  );
+
   // Check-ins per hour, 5 AM to 10 PM
   const counts = {};
   for (const v of snap.todayList || []) {

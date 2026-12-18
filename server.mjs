@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { URL } from "node:url";
 import { loadEnvFile } from "./lib/env.mjs";
+import { buildTablePdf } from "./lib/pdf.mjs";
 
 loadEnvFile();
 
@@ -759,6 +760,95 @@ async function handleApi(req, res, url) {
       )
       .all(...params, limit);
     return sendJson(res, 200, { visits: rows });
+  }
+
+  // Same filters as the CSV export, as a printable PDF report
+  if (pathname === "/api/visits/export.pdf" && method === "GET") {
+    if (!requireAdmin(req)) {
+      return sendJson(res, 403, { error: "Admin access required" });
+    }
+    const { whereClause, params } = buildVisitFilterSql(url);
+    const rows = db
+      .prepare(
+        `SELECT s.roll_no, s.name, s.branch, v.entry_time, v.exit_time,
+                v.duration_minutes, v.entry_method, v.exit_method
+         FROM visits v
+         JOIN students s ON s.id = v.student_id
+         ${whereClause}
+         ORDER BY v.entry_time DESC`
+      )
+      .all(...params);
+
+    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const day = (iso) => {
+      const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : "";
+    };
+    const time = (iso) => {
+      const m = String(iso || "").match(/[ T](\d{2}):(\d{2})/);
+      if (!m) return "-";
+      const h = Number(m[1]);
+      return `${h % 12 || 12}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
+    };
+    const dur = (min) => (min == null ? "-" : min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min} min`);
+
+    const q = (url.searchParams.get("q") || "").trim();
+    const status = (url.searchParams.get("status") || "all").toLowerCase();
+    const date = (url.searchParams.get("date") || "").trim();
+    const filters = [
+      date ? day(date) : "All dates",
+      status === "inside" ? "Inside now" : status === "completed" ? "Completed visits" : "All visits",
+      q ? `Search "${q}"` : "",
+    ].filter(Boolean);
+
+    const settings = getSettingsMap();
+    const now = nowLocalIso();
+    const totalMin = rows.reduce((a, r) => a + (r.duration_minutes || 0), 0);
+    const members = new Set(rows.map((r) => r.roll_no)).size;
+
+    const pdf = buildTablePdf({
+      title: `${settings.gymName} - Visit history`,
+      subtitle: `${filters.join("  \u00b7  ")}    |    Generated ${day(now)}, ${time(now)}`,
+      summary: [
+        `${rows.length} visits`,
+        `${members} members`,
+        `${dur(totalMin)} total`,
+      ],
+      columns: [
+        { label: "#", width: 30 },
+        { label: "Member", width: 150 },
+        { label: "Roll no", width: 100 },
+        { label: "Branch", width: 58 },
+        { label: "Date", width: 82 },
+        { label: "In", width: 66 },
+        { label: "Out", width: 66 },
+        { label: "Duration", width: 70, align: "right" },
+        { label: "Method", width: 76 },
+        { label: "Status", width: 62 },
+      ],
+      rows: rows.map((r, i) => [
+        String(i + 1),
+        { text: r.name, bold: true },
+        r.roll_no,
+        r.branch || "-",
+        day(r.entry_time),
+        time(r.entry_time),
+        r.exit_time ? time(r.exit_time) : "-",
+        dur(r.duration_minutes),
+        [r.entry_method, r.exit_method].filter(Boolean).map((m) => (m === "QR" ? "QR" : m[0] + m.slice(1).toLowerCase())).join(" / "),
+        r.exit_time ? "Done" : { text: "Inside", color: [0.071, 0.471, 0.29], bold: true },
+      ]),
+    });
+
+    const stamp = date || now.slice(0, 10);
+    res.writeHead(200, {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="iiitnr-gym-visits-${stamp}.pdf"`,
+      "Content-Length": pdf.length,
+      "Cache-Control": "no-store",
+    });
+    res.end(pdf);
+    return;
   }
 
   if (pathname === "/api/visits/export" && method === "GET") {
