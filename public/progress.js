@@ -1,4 +1,5 @@
 import { $, api, escapeHtml, fmtTime, initShell } from "/shared.js?v=21";
+import { mascot, setMascotGender } from "/mascot.js?v=21";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const SHORT_MONTHS = MONTHS.map((m) => m.slice(0, 3));
@@ -61,6 +62,10 @@ async function load() {
 function renderHero() {
   const s = activity.stats;
   countUp($("prStreak"), s.currentStreak);
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const mood = trained.has(todayKey) ? "excited" : s.currentStreak >= 7 ? "lift" : s.currentStreak >= 3 ? "fired" : s.currentStreak ? "happy" : "sleepy";
+  setMascotGender(activity.student?.gender);
+  $("prMascot").innerHTML = mascot(mood, { size: 76 });
   $("prStreakLabel").textContent = s.currentStreak ? "day streak" : "No streak yet. Train today to start one.";
 
   const target = s.weeklyTarget || 3;

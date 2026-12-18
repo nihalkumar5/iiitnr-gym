@@ -1,5 +1,9 @@
 // First-login onboarding: a full-screen, one-question-per-screen flow.
 import { api, escapeHtml, icon } from "/shared.js?v=21";
+import { mascot, setMood, hop, setMascotGender } from "/mascot.js?v=21";
+
+const STEP_MOOD = { name: "happy", roll: "curious", branch: "happy", hours: "curious", goal: "fired", experience: "curious", target: "happy", phone: "happy" };
+const targetMood = (n) => (n <= 2 ? "sleepy" : n <= 4 ? "happy" : n <= 5 ? "fired" : n <= 6 ? "excited" : "lift");
 
 const GOALS = [
   { value: "muscle", title: "Build muscle", sub: "Size and shape" },
@@ -45,8 +49,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       cta: "Let's go",
       render: () => `
         <div class="ob-welcome">
-          <div class="ob-orb" aria-hidden="true"><span></span><span></span><span></span></div>
-          <div class="ob-mark ob-in">${icon("dumbbell")}</div>
+          <div class="ob-mascot">${mascot("excited", { size: 150, label: "Rep, the gym mascot" })}</div>
           <p class="ob-kicker ob-in">${escapeHtml(gymName || "IIIT-NR Gym")}</p>
           <h1 class="ob-title ob-in">Hey ${escapeHtml(firstName(answers.name))},<br/>welcome in.</h1>
           <p class="ob-sub ob-in">A few quick questions to set up your pass and track your training. It takes about 30 seconds.</p>
@@ -166,6 +169,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
           root.querySelectorAll("#obWeek span").forEach((el, i) => {
             el.classList.toggle("on", i < answers.weekly_target);
           });
+          setMood(root.querySelector(".ob-mascot"), targetMood(answers.weekly_target));
         };
         root.querySelectorAll(".ob-step").forEach((b) =>
           b.addEventListener("click", () => {
@@ -196,6 +200,8 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       cta: "Finish",
     },
   ];
+
+  setMascotGender(answers.gender);
 
   // ---------- DOM ----------
   const overlay = document.createElement("div");
@@ -258,6 +264,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     screen.innerHTML = step.chrome === false
       ? step.render()
       : `<div class="ob-q">
+           <div class="ob-mascot ob-in">${mascot(step.key === "target" ? targetMood(answers.weekly_target) : STEP_MOOD[step.key] || "happy", { size: 80 })}</div>
            <p class="ob-count ob-in">${index} of ${steps.length - 1}</p>
            <h2 class="ob-title ob-in">${step.q}</h2>
            ${step.hint ? `<p class="ob-sub ob-in">${step.hint}</p>` : ""}
@@ -275,8 +282,14 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     screen.querySelectorAll("[data-field]").forEach((b) =>
       b.addEventListener("click", () => {
         answers[b.dataset.field] = b.dataset.value;
+        if (b.dataset.field === "gender") {
+          setMascotGender(b.dataset.value);
+          const slot = screen.querySelector(".ob-mascot");
+          if (slot) slot.innerHTML = mascot(STEP_MOOD[step.key] || "happy", { size: 80 });
+        }
         markSelected(screen);
         refresh();
+        hop(screen.querySelector(".ob-mascot"));
         if (navigator.vibrate) navigator.vibrate(8);
         if (step.auto) setTimeout(() => next(), 340);
       })
@@ -345,10 +358,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     screen.className = "ob-screen ob-done enter from-right";
     screen.innerHTML = `
       <div class="ob-burst" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30}deg"></i>`).join("")}</div>
-      <svg class="ob-tick" viewBox="0 0 64 64" aria-hidden="true">
-        <circle cx="32" cy="32" r="29" />
-        <path d="M19 33.5l8.5 8.5L45.5 23" />
-      </svg>
+      <div class="ob-mascot">${mascot("excited", { size: 140, label: "Rep is celebrating" })}</div>
       <h2 class="ob-title ob-in">You're all set, ${escapeHtml(firstName(answers.name))}.</h2>
       <p class="ob-sub ob-in">Your pass is ready. Show it at the gate and we'll track every day you train.</p>`;
     stage.appendChild(screen);

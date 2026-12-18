@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-*
+node_modules/
+.claude/
+.ui-backup-*/
+.DS_Store
+._*
+*.log
+firebase-key*.json
+*serviceAccount*.json

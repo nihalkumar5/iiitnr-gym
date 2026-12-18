@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pages may only watch the "something changed" signal.
+    // Everything else is read and written by the server through the Admin SDK.
+    match /meta/live {
+      allow read: if true;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

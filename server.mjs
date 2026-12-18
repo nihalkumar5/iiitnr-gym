@@ -1,21 +1,18 @@
+import "./lib/boot.mjs";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { URL } from "node:url";
-import { loadEnvFile } from "./lib/env.mjs";
+import { URL, fileURLToPath } from "node:url";
 import { buildTablePdf } from "./lib/pdf.mjs";
-
-loadEnvFile();
-
 import {
-  db,
   detectBranchFromEmail,
   generateQrToken,
   getActiveTimingInfo,
-  getSettingsMap,
   normalizeRollNo,
   nowLocalIso,
-} from "./lib/db.mjs";
+  settingsFromMap,
+} from "./lib/util.mjs";
+import { store } from "./lib/store/index.mjs";
 import {
   ALLOWED_DOMAIN,
   getSessionUser,
@@ -29,7 +26,11 @@ import {
 const PORT = parseInt(process.env.PORT || "3000", 10);
 // Cookies only travel over HTTPS on the live site
 const SECURE_COOKIE = process.env.NODE_ENV === "production" ? "; Secure" : "";
-const PUBLIC_DIR = path.join(process.cwd(), "public");
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
+
+async function getSettingsMap() {
+  return settingsFromMap(await store.getSettingsRaw());
+}
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -43,7 +44,13 @@ const MIME_TYPES = {
 
 const sseClients = new Set();
 
-function broadcastUpdate(reason = "update") {
+// Tell open pages something changed: over SSE locally, through Firestore live.
+async function broadcastUpdate(reason = "update") {
+  try {
+    await store.publishChange(reason);
+  } catch (err) {
+    console.error("Live update failed:", err.message);
+  }
   const payload = `data: ${JSON.stringify({ reason, ts: Date.now() })}\n\n`;
   for (const res of sseClients) {
     try {
@@ -95,14 +102,8 @@ function dayKey(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function getStudentActivity(student) {
-  const visits = db
-    .prepare(
-      `SELECT id, entry_time, exit_time, duration_minutes
-       FROM visits WHERE student_id = ?
-       ORDER BY entry_time DESC`
-    )
-    .all(student.id);
+async function getStudentActivity(student) {
+  const visits = await store.visitsForStudent(student.id);
 
   // One entry per calendar day with total minutes that day
   const days = {};
@@ -168,8 +169,8 @@ function getStudentActivity(student) {
   };
 }
 
-function getAuthContext(req) {
-  const settings = getSettingsMap();
+async function getAuthContext(req) {
+  const settings = await getSettingsMap();
   const cookies = parseCookies(req);
   const pinHeader = req.headers["x-admin-pin"];
   const pinCookie = verifyToken(cookies.iiitnr_pin_session);
@@ -180,10 +181,7 @@ function getAuthContext(req) {
   const user = getSessionUser(req);
   let student = null;
   if (user) {
-    student =
-      db
-        .prepare("SELECT * FROM students WHERE google_sub = ? OR LOWER(email) = ?")
-        .get(user.sub || "", String(user.email || "").toLowerCase()) || null;
+    student = await store.findStudentForUser(user.sub, user.email);
   }
 
   let role = "guest";
@@ -214,12 +212,12 @@ function getAuthContext(req) {
   };
 }
 
-function requireAdmin(req) {
-  return getAuthContext(req).isAdmin;
+async function requireAdmin(req) {
+  return (await getAuthContext(req)).isAdmin;
 }
 
-function requireGatekeeper(req) {
-  return getAuthContext(req).isGatekeeper;
+async function requireGatekeeper(req) {
+  return (await getAuthContext(req)).isGatekeeper;
 }
 
 function diffMinutes(startIso, endIso) {
@@ -237,56 +235,27 @@ function csvCell(val) {
   return str;
 }
 
-function getStatusSnapshot() {
-  const settings = getSettingsMap();
+async function getStatusSnapshot() {
+  const settings = await getSettingsMap();
   const timing = getActiveTimingInfo(settings);
-  const insideList = db
-    .prepare(
-      `SELECT v.id as visit_id, v.entry_time, v.entry_method,
-              s.id as student_id, s.roll_no, s.name, s.branch, s.gender
-       FROM visits v
-       JOIN students s ON s.id = v.student_id
-       WHERE v.exit_time IS NULL
-       ORDER BY v.entry_time DESC`
-    )
-    .all();
-
-  const recentVisits = db
-    .prepare(
-      `SELECT v.id, v.entry_time, v.exit_time, v.duration_minutes,
-              v.entry_method, v.exit_method,
-              s.roll_no, s.name, s.branch, s.gender
-       FROM visits v
-       JOIN students s ON s.id = v.student_id
-       ORDER BY v.id DESC
-       LIMIT 12`
-    )
-    .all();
-
-  const todayPrefix = nowLocalIso().slice(0, 10) + "%";
-  const todayList = db
-    .prepare(
-      `SELECT v.id as visit_id, v.entry_time, v.exit_time, v.duration_minutes,
-              v.entry_method, v.exit_method,
-              s.roll_no, s.name, s.branch, s.gender
-       FROM visits v
-       JOIN students s ON s.id = v.student_id
-       WHERE v.entry_time LIKE ?
-       ORDER BY v.id DESC`
-    )
-    .all(todayPrefix);
-
-  const { totalStudents } = db
-    .prepare("SELECT COUNT(*) as totalStudents FROM students")
-    .get();
-
-  const { bannedCount } = db
-    .prepare(
-      "SELECT COUNT(*) as bannedCount FROM students WHERE is_banned = 1"
-    )
-    .get();
-
-  const todayVisits = todayList.length;
+  const [inside, recentVisits, today, totalStudents, bannedCount] = await Promise.all([
+    store.insideVisits(),
+    store.recentVisits(12),
+    store.visitsOnDay(nowLocalIso().slice(0, 10)),
+    store.countStudents(),
+    store.countBanned(),
+  ]);
+  const insideList = inside.map((v) => ({
+    visit_id: v.id,
+    entry_time: v.entry_time,
+    entry_method: v.entry_method,
+    student_id: v.student_id,
+    roll_no: v.roll_no,
+    name: v.name,
+    branch: v.branch,
+    gender: v.gender,
+  }));
+  const todayList = today.map(({ id, student_id, ...rest }) => ({ visit_id: id, ...rest }));
 
   return {
     gymName: settings.gymName,
@@ -294,7 +263,7 @@ function getStatusSnapshot() {
     insideCount: insideList.length,
     totalStudents,
     bannedCount,
-    todayVisits,
+    todayVisits: todayList.length,
     insideList,
     todayList,
     recentVisits,
@@ -302,57 +271,40 @@ function getStatusSnapshot() {
   };
 }
 
-function findStudentByCode(rawCode) {
+async function findStudentByCode(rawCode) {
   const code = String(rawCode || "").trim();
   if (!code) return null;
 
-  // Match exact qr_token OR normalized roll_no
-  const byToken = db
-    .prepare("SELECT * FROM students WHERE qr_token = ?")
-    .get(code);
+  // Exact QR token first
+  const byToken = await store.findStudentByToken(code);
   if (byToken) return byToken;
 
-  // Also support QR payload containing roll_no like IIITNR-GYM:ROLL:HEX
-  if (code.startsWith("IIITNR-GYM:")) {
-    const parts = code.split(":");
-    if (parts[1]) {
-      const byRollFromQr = db
-        .prepare("SELECT * FROM students WHERE roll_no = ?")
-        .get(normalizeRollNo(parts[1]));
-      if (byRollFromQr && byRollFromQr.qr_token === code) return byRollFromQr;
-    }
-  }
+  // A QR payload (IIITNR-GYM:ROLL:HEX) only counts if it is that member's current token
+  if (code.startsWith("IIITNR-GYM:")) return null;
 
-  return db
-    .prepare("SELECT * FROM students WHERE roll_no = ?")
-    .get(normalizeRollNo(code));
+  return store.findStudentByRoll(normalizeRollNo(code));
 }
 
-function buildVisitFilterSql(url) {
-  const q = (url.searchParams.get("q") || "").trim();
-  const status = (url.searchParams.get("status") || "all").toLowerCase();
-  const date = (url.searchParams.get("date") || "").trim();
+// How a page should hear about changes: SSE here, a Firestore listener live
+function liveConfig(settings) {
+  if (store.kind !== "firestore") return { mode: "sse" };
+  if (!settings.firebaseApiKey || !settings.firebaseProjectId) return { mode: "poll" };
+  return {
+    mode: "firestore",
+    firebaseConfig: {
+      apiKey: settings.firebaseApiKey,
+      authDomain: settings.firebaseAuthDomain,
+      projectId: settings.firebaseProjectId,
+    },
+  };
+}
 
-  const where = [];
-  const params = [];
-
-  if (q) {
-    where.push("(s.roll_no LIKE ? OR s.name LIKE ? OR s.branch LIKE ?)");
-    const like = `%${q}%`;
-    params.push(like, like, like);
-  }
-  if (status === "inside") {
-    where.push("v.exit_time IS NULL");
-  } else if (status === "completed") {
-    where.push("v.exit_time IS NOT NULL");
-  }
-  if (date) {
-    where.push("v.entry_time LIKE ?");
-    params.push(`${date}%`);
-  }
-
-  const whereClause = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  return { whereClause, params };
+function visitFilters(url) {
+  return {
+    q: (url.searchParams.get("q") || "").trim(),
+    status: (url.searchParams.get("status") || "all").toLowerCase(),
+    date: (url.searchParams.get("date") || "").trim(),
+  };
 }
 
 async function handleApi(req, res, url) {
@@ -361,7 +313,7 @@ async function handleApi(req, res, url) {
 
   // ---------------- FIREBASE GOOGLE AUTH ----------------
   if (pathname === "/api/auth/me" && method === "GET") {
-    const ctx = getAuthContext(req);
+    const ctx = await getAuthContext(req);
     const { settings } = ctx;
     const firebaseConfig =
       settings.firebaseApiKey &&
@@ -389,7 +341,7 @@ async function handleApi(req, res, url) {
   }
 
   if (pathname === "/api/auth/firebase" && method === "POST") {
-    const settings = getSettingsMap();
+    const settings = await getSettingsMap();
     if (!settings.firebaseProjectId) {
       return sendJson(res, 400, {
         error: "Firebase is not configured yet. Add Firebase config in Admin Settings or .env.",
@@ -405,34 +357,37 @@ async function handleApi(req, res, url) {
         settings.firebaseProjectId,
         settings.adminEmails
       );
-      let student = db
-        .prepare("SELECT * FROM students WHERE LOWER(email) = ? OR google_sub = ?")
-        .get(fbUser.email, fbUser.sub);
+      let student = await store.findStudentForUser(fbUser.sub, fbUser.email);
 
       const detectedBranch = detectBranchFromEmail(fbUser.email);
 
       if (student) {
-        db.prepare(
-          "UPDATE students SET google_sub = ?, email = ?, name = CASE WHEN name = '' THEN ? ELSE name END, branch = CASE WHEN branch = '' THEN ? ELSE branch END WHERE id = ?"
-        ).run(fbUser.sub, fbUser.email, fbUser.name, detectedBranch, student.id);
+        student = await store.updateStudent(student.id, {
+          google_sub: fbUser.sub,
+          email: fbUser.email,
+          name: student.name || fbUser.name,
+          branch: student.branch || detectedBranch,
+        });
       } else {
         // Auto-register student immediately on first @iiitnr.edu.in login
         const baseRoll = normalizeRollNo(fbUser.email.split("@")[0]).replace(/[^A-Z0-9_-]/g, "");
         let rollNo = baseRoll || `IIITNR${Date.now().toString().slice(-6)}`;
-        if (db.prepare("SELECT id FROM students WHERE roll_no = ?").get(rollNo)) {
+        if (await store.findStudentByRoll(rollNo)) {
           rollNo = `${rollNo}_${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
         }
         const qrToken = generateQrToken(rollNo);
-        db.prepare(
-          `INSERT INTO students (roll_no, name, email, phone, branch, qr_token, google_sub)
-           VALUES (?, ?, ?, '', ?, ?, ?)`
-        ).run(rollNo, fbUser.name, fbUser.email, detectedBranch, qrToken, fbUser.sub);
-        broadcastUpdate("student-added");
+        student = await store.insertStudent({
+          roll_no: rollNo,
+          name: fbUser.name,
+          email: fbUser.email,
+          phone: "",
+          branch: detectedBranch,
+          qr_token: qrToken,
+          google_sub: fbUser.sub,
+        });
+        await broadcastUpdate("student-added");
       }
 
-      student = db
-        .prepare("SELECT * FROM students WHERE google_sub = ? OR LOWER(email) = ?")
-        .get(fbUser.sub, fbUser.email);
 
       const sessionToken = signToken(fbUser, 7 * 24 * 3600);
       res.writeHead(200, {
@@ -460,9 +415,7 @@ async function handleApi(req, res, url) {
     if (!sessionUser) {
       return sendJson(res, 401, { error: "Please login first" });
     }
-    const student = db
-      .prepare("SELECT * FROM students WHERE google_sub = ? OR LOWER(email) = ?")
-      .get(sessionUser.sub || "", sessionUser.email.toLowerCase());
+    const student = await store.findStudentForUser(sessionUser.sub, sessionUser.email);
     if (!student) {
       return sendJson(res, 404, { error: "Student profile not found" });
     }
@@ -507,44 +460,34 @@ async function handleApi(req, res, url) {
     }
 
     if (newRoll !== student.roll_no) {
-      const dup = db
-        .prepare("SELECT id FROM students WHERE roll_no = ? AND id != ?")
-        .get(newRoll, student.id);
-      if (dup) {
+      const dup = await store.findStudentByRoll(newRoll);
+      if (dup && dup.id !== student.id) {
         return sendJson(res, 409, { error: "This roll number is already registered" });
       }
     }
 
-    db.prepare(
-      `UPDATE students
-       SET roll_no = ?, name = ?, branch = ?, phone = ?, gender = ?,
-           goal = ?, experience = ?, weekly_target = ?, onboarded_at = ?
-       WHERE id = ?`
-    ).run(
-      newRoll,
-      newName,
-      newBranch,
-      newPhone,
-      newGender,
-      newGoal,
-      newExperience,
-      newTarget,
-      onboardedAt,
-      student.id
-    );
-
-    const updated = db.prepare("SELECT * FROM students WHERE id = ?").get(student.id);
-    broadcastUpdate("student-updated");
+    const updated = await store.updateStudent(student.id, {
+      roll_no: newRoll,
+      name: newName,
+      branch: newBranch,
+      phone: newPhone,
+      gender: newGender,
+      goal: newGoal,
+      experience: newExperience,
+      weekly_target: newTarget,
+      onboarded_at: onboardedAt,
+    });
+    await broadcastUpdate("student-updated");
     return sendJson(res, 200, { student: updated });
   }
 
   // Signed-in member's own training days. Admins may look up anyone by ?roll=
   if (pathname === "/api/me/activity" && method === "GET") {
-    const ctx = getAuthContext(req);
+    const ctx = await getAuthContext(req);
     let student = ctx.student;
     const roll = normalizeRollNo(url.searchParams.get("roll"));
     if (roll && ctx.isAdmin) {
-      student = db.prepare("SELECT * FROM students WHERE roll_no = ?").get(roll) || null;
+      student = await store.findStudentByRoll(roll);
     }
     if (!student) {
       return sendJson(res, ctx.user || ctx.isAdmin ? 404 : 401, {
@@ -557,12 +500,16 @@ async function handleApi(req, res, url) {
         roll_no: student.roll_no,
         goal: student.goal,
         experience: student.experience,
+        gender: student.gender,
       },
-      ...getStudentActivity(student),
+      ...(await getStudentActivity(student)),
     });
   }
 
   if (pathname === "/api/events" && method === "GET") {
+    if (store.kind === "firestore") {
+      return sendJson(res, 410, { error: "Live updates come from Firestore on this server" });
+    }
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
@@ -575,16 +522,20 @@ async function handleApi(req, res, url) {
   }
 
   if (pathname === "/api/status" && method === "GET") {
-    const ctx = getAuthContext(req);
-    const snap = getStatusSnapshot();
+    const ctx = await getAuthContext(req);
+    const live = liveConfig(ctx.settings);
     if (!ctx.isGatekeeper) {
+      // Visitors only need the head count: skip the heavier lists
+      const [insideCount] = await Promise.all([store.countInside()]);
       return sendJson(res, 200, {
-        gymName: snap.gymName,
-        maxCapacity: snap.maxCapacity,
-        insideCount: snap.insideCount,
-        timing: snap.timing,
+        gymName: ctx.settings.gymName,
+        maxCapacity: ctx.settings.maxCapacity,
+        insideCount,
+        timing: getActiveTimingInfo(ctx.settings),
+        live,
       });
     }
+    const snap = await getStatusSnapshot();
     if (!ctx.isAdmin) {
       return sendJson(res, 200, {
         gymName: snap.gymName,
@@ -594,13 +545,14 @@ async function handleApi(req, res, url) {
         insideList: snap.insideList,
         todayList: snap.todayList,
         timing: snap.timing,
+        live,
       });
     }
-    return sendJson(res, 200, snap);
+    return sendJson(res, 200, { ...snap, live });
   }
 
   if (pathname === "/api/scan" && method === "POST") {
-    if (!requireGatekeeper(req)) {
+    if (!(await requireGatekeeper(req))) {
       return sendJson(res, 403, { error: "Gatekeeper or Admin access required" });
     }
     const body = await readJsonBody(req);
@@ -611,7 +563,7 @@ async function handleApi(req, res, url) {
       return sendJson(res, 400, { error: "QR code or Roll No is required" });
     }
 
-    const student = findStudentByCode(rawCode);
+    const student = await findStudentByCode(rawCode);
     if (!student) {
       return sendJson(res, 404, {
         error: "No member with this code. Ask them to sign up first.",
@@ -627,34 +579,24 @@ async function handleApi(req, res, url) {
       });
     }
 
-    const openVisit = db
-      .prepare(
-        "SELECT * FROM visits WHERE student_id = ? AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
-      )
-      .get(student.id);
+    const openVisit = await store.openVisitFor(student.id);
 
     const now = nowLocalIso();
 
     if (openVisit) {
       const duration = diffMinutes(openVisit.entry_time, now);
-      db.prepare(
-        "UPDATE visits SET exit_time = ?, duration_minutes = ?, exit_method = ? WHERE id = ?"
-      ).run(now, duration, scanMethod, openVisit.id);
+      const updatedVisit = await store.closeVisit(openVisit, now, duration, scanMethod);
 
-      const updatedVisit = db
-        .prepare("SELECT * FROM visits WHERE id = ?")
-        .get(openVisit.id);
-
-      broadcastUpdate("exit");
+      await broadcastUpdate("exit");
       return sendJson(res, 200, {
         action: "EXIT",
         message: `Goodbye ${student.name}! Exit marked.`,
         student,
         visit: updatedVisit,
-        snapshot: getStatusSnapshot(),
+        snapshot: await getStatusSnapshot(),
       });
     } else {
-      const settings = getSettingsMap();
+      const settings = await getSettingsMap();
       const timing = getActiveTimingInfo(settings);
       const override = Boolean(body.override);
 
@@ -692,92 +634,63 @@ async function handleApi(req, res, url) {
       }
 
       const { maxCapacity } = settings;
-      const { insideCount } = db
-        .prepare("SELECT COUNT(*) as insideCount FROM visits WHERE exit_time IS NULL")
-        .get();
-
-      const info = db
-        .prepare(
-          "INSERT INTO visits (student_id, entry_time, entry_method) VALUES (?, ?, ?)"
-        )
-        .run(student.id, now, scanMethod);
-
-      const createdVisit = db
-        .prepare("SELECT * FROM visits WHERE id = ?")
-        .get(info.lastInsertRowid);
+      const insideCount = await store.countInside();
+      const createdVisit = await store.insertVisit(student, now, scanMethod);
 
       const capacityWarning = insideCount + 1 > maxCapacity;
-      broadcastUpdate("entry");
+      await broadcastUpdate("entry");
       return sendJson(res, 200, {
         action: "ENTRY",
         message: `Welcome ${student.name}! Entry marked.`,
         capacityWarning,
         student,
         visit: createdVisit,
-        snapshot: getStatusSnapshot(),
+        snapshot: await getStatusSnapshot(),
       });
     }
   }
 
   const forceExitMatch = pathname.match(/^\/api\/visits\/(\d+)\/force-exit$/);
   if (forceExitMatch && method === "POST") {
-    if (!requireGatekeeper(req)) {
+    if (!(await requireGatekeeper(req))) {
       return sendJson(res, 403, { error: "Gatekeeper or Admin access required" });
     }
     const visitId = Number(forceExitMatch[1]);
-    const visit = db.prepare("SELECT * FROM visits WHERE id = ?").get(visitId);
+    const visit = await store.getVisit(visitId);
     if (!visit || visit.exit_time) {
       return sendJson(res, 404, { error: "Active visit not found" });
     }
     const now = nowLocalIso();
     const duration = diffMinutes(visit.entry_time, now);
-    db.prepare(
-      "UPDATE visits SET exit_time = ?, duration_minutes = ?, exit_method = 'ADMIN' WHERE id = ?"
-    ).run(now, duration, visitId);
-    broadcastUpdate("force-exit");
-    return sendJson(res, 200, { ok: true, snapshot: getStatusSnapshot() });
+    await store.closeVisit(visit, now, duration, "ADMIN");
+    await broadcastUpdate("force-exit");
+    return sendJson(res, 200, { ok: true, snapshot: await getStatusSnapshot() });
   }
 
   if (pathname === "/api/visits" && method === "GET") {
-    if (!requireAdmin(req)) {
+    if (!(await requireAdmin(req))) {
       return sendJson(res, 403, { error: "Admin access required" });
     }
-    const { whereClause, params } = buildVisitFilterSql(url);
     const limit = Math.min(
       500,
       Math.max(1, parseInt(url.searchParams.get("limit") || "150", 10) || 150)
     );
-    const rows = db
-      .prepare(
-        `SELECT v.id, v.entry_time, v.exit_time, v.duration_minutes,
-                v.entry_method, v.exit_method,
-                s.roll_no, s.name, s.branch
-         FROM visits v
-         JOIN students s ON s.id = v.student_id
-         ${whereClause}
-         ORDER BY v.id DESC
-         LIMIT ?`
-      )
-      .all(...params, limit);
+    const rows = (await store.queryVisits({ ...visitFilters(url), limit })).map(
+      ({ id, entry_time, exit_time, duration_minutes, entry_method, exit_method, roll_no, name, branch }) => ({
+        id, entry_time, exit_time, duration_minutes, entry_method, exit_method, roll_no, name, branch,
+      })
+    );
     return sendJson(res, 200, { visits: rows });
   }
 
   // Same filters as the CSV export, as a printable PDF report
   if (pathname === "/api/visits/export.pdf" && method === "GET") {
-    if (!requireAdmin(req)) {
+    if (!(await requireAdmin(req))) {
       return sendJson(res, 403, { error: "Admin access required" });
     }
-    const { whereClause, params } = buildVisitFilterSql(url);
-    const rows = db
-      .prepare(
-        `SELECT s.roll_no, s.name, s.branch, v.entry_time, v.exit_time,
-                v.duration_minutes, v.entry_method, v.exit_method
-         FROM visits v
-         JOIN students s ON s.id = v.student_id
-         ${whereClause}
-         ORDER BY v.entry_time DESC`
-      )
-      .all(...params);
+    const rows = (await store.queryVisits(visitFilters(url))).sort((a, b) =>
+      String(b.entry_time).localeCompare(String(a.entry_time))
+    );
 
     const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const day = (iso) => {
@@ -801,7 +714,7 @@ async function handleApi(req, res, url) {
       q ? `Search "${q}"` : "",
     ].filter(Boolean);
 
-    const settings = getSettingsMap();
+    const settings = await getSettingsMap();
     const now = nowLocalIso();
     const totalMin = rows.reduce((a, r) => a + (r.duration_minutes || 0), 0);
     const members = new Set(rows.map((r) => r.roll_no)).size;
@@ -852,20 +765,10 @@ async function handleApi(req, res, url) {
   }
 
   if (pathname === "/api/visits/export" && method === "GET") {
-    if (!requireAdmin(req)) {
+    if (!(await requireAdmin(req))) {
       return sendJson(res, 403, { error: "Admin access required" });
     }
-    const { whereClause, params } = buildVisitFilterSql(url);
-    const rows = db
-      .prepare(
-        `SELECT v.id, s.roll_no, s.name, s.branch, v.entry_time, v.exit_time,
-                v.duration_minutes, v.entry_method, v.exit_method
-         FROM visits v
-         JOIN students s ON s.id = v.student_id
-         ${whereClause}
-         ORDER BY v.id DESC`
-      )
-      .all(...params);
+    const rows = await store.queryVisits(visitFilters(url));
 
     const header = [
       "Visit ID",
@@ -911,45 +814,27 @@ async function handleApi(req, res, url) {
   if (pathname === "/api/students/pass" && method === "GET") {
     const roll = normalizeRollNo(url.searchParams.get("roll"));
     if (!roll) return sendJson(res, 400, { error: "Roll No is required" });
-    const student = db
-      .prepare("SELECT * FROM students WHERE roll_no = ?")
-      .get(roll);
+    const student = await store.findStudentByRoll(roll);
     if (!student) {
       return sendJson(res, 404, { error: "No student found with this Roll No" });
     }
-    const openVisit = db
-      .prepare(
-        "SELECT id, entry_time FROM visits WHERE student_id = ? AND exit_time IS NULL LIMIT 1"
-      )
-      .get(student.id);
+    const open = await store.openVisitFor(student.id);
+    const openVisit = open ? { id: open.id, entry_time: open.entry_time } : null;
     return sendJson(res, 200, { student, isInside: Boolean(openVisit), openVisit });
   }
 
   if (pathname === "/api/students" && method === "GET") {
-    if (!requireAdmin(req)) {
+    if (!(await requireAdmin(req))) {
       return sendJson(res, 403, { error: "Admin access required" });
     }
-    const q = (url.searchParams.get("q") || "").trim();
-    const where = q ? "WHERE s.roll_no LIKE ? OR s.name LIKE ? OR s.branch LIKE ?" : "";
-    const params = q ? [`%${q}%`, `%${q}%`, `%${q}%`] : [];
-    const rows = db
-      .prepare(
-        `SELECT s.*,
-                EXISTS(SELECT 1 FROM visits v WHERE v.student_id = s.id AND v.exit_time IS NULL) as is_inside,
-                (SELECT COUNT(*) FROM visits v WHERE v.student_id = s.id) as total_visits,
-                (SELECT MAX(v.entry_time) FROM visits v WHERE v.student_id = s.id) as last_visit
-         FROM students s
-         ${where}
-         ORDER BY s.created_at DESC, s.id DESC`
-      )
-      .all(...params);
+    const rows = await store.listStudents((url.searchParams.get("q") || "").trim());
     return sendJson(res, 200, { students: rows });
   }
 
   if (pathname === "/api/students" && method === "POST") {
     const body = await readJsonBody(req);
     const sessionUser = getSessionUser(req);
-    const isAdmin = requireAdmin(req);
+    const isAdmin = await requireAdmin(req);
     const rollNo = normalizeRollNo(body.roll_no);
     const name = String(body.name || sessionUser?.name || "").trim();
     const email = sessionUser
@@ -981,17 +866,13 @@ async function handleApi(req, res, url) {
       });
     }
 
-    const existing = db
-      .prepare("SELECT id FROM students WHERE roll_no = ?")
-      .get(rollNo);
+    const existing = await store.findStudentByRoll(rollNo);
     if (existing) {
       return sendJson(res, 409, {
         error: "Student with this Roll No already exists",
       });
     }
-    const emailTaken = db
-      .prepare("SELECT roll_no FROM students WHERE LOWER(email) = ?")
-      .get(email);
+    const emailTaken = await store.findStudentByEmail(email);
     if (emailTaken) {
       return sendJson(res, 409, {
         error: `This email already belongs to ${emailTaken.roll_no}`,
@@ -1003,28 +884,29 @@ async function handleApi(req, res, url) {
       isAdmin && VALID_ROLES.has(String(body.role || "").toLowerCase())
         ? String(body.role).toLowerCase()
         : "student";
-    const info = db
-      .prepare(
-        `INSERT INTO students (roll_no, name, email, phone, branch, gender, qr_token, google_sub, role)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(rollNo, name, email, phone, branch, gender, qrToken, googleSub, requestedRole);
+    const created = await store.insertStudent({
+      roll_no: rollNo,
+      name,
+      email,
+      phone,
+      branch,
+      gender,
+      qr_token: qrToken,
+      google_sub: googleSub,
+      role: requestedRole,
+    });
 
-    const created = db
-      .prepare("SELECT * FROM students WHERE id = ?")
-      .get(info.lastInsertRowid);
-
-    broadcastUpdate("student-added");
+    await broadcastUpdate("student-added");
     return sendJson(res, 201, { student: created });
   }
 
   const studentMatch = pathname.match(/^\/api\/students\/(\d+)$/);
   if (studentMatch && method === "PATCH") {
-    if (!requireAdmin(req)) {
+    if (!(await requireAdmin(req))) {
       return sendJson(res, 401, { error: "Invalid Admin PIN" });
     }
     const id = Number(studentMatch[1]);
-    const student = db.prepare("SELECT * FROM students WHERE id = ?").get(id);
+    const student = await store.getStudent(id);
     if (!student) return sendJson(res, 404, { error: "Student not found" });
 
     const body = await readJsonBody(req);
@@ -1058,44 +940,43 @@ async function handleApi(req, res, url) {
       role = nextRole;
     }
 
-    db.prepare(
-      "UPDATE students SET is_banned = ?, ban_reason = ?, name = ?, branch = ?, gender = ?, role = ? WHERE id = ?"
-    ).run(isBanned, isBanned ? banReason : "", name, branch, gender, role, id);
+    let updated = await store.updateStudent(id, {
+      is_banned: isBanned,
+      ban_reason: isBanned ? banReason : "",
+      name,
+      branch,
+      gender,
+      role,
+    });
 
     // If student was inside and just got banned, auto-close open visit
     if (isBanned) {
-      const openVisit = db
-        .prepare("SELECT * FROM visits WHERE student_id = ? AND exit_time IS NULL")
-        .get(id);
+      const openVisit = await store.openVisitFor(id);
       if (openVisit) {
         const now = nowLocalIso();
-        db.prepare(
-          "UPDATE visits SET exit_time = ?, duration_minutes = ?, exit_method = 'ADMIN' WHERE id = ?"
-        ).run(now, diffMinutes(openVisit.entry_time, now), openVisit.id);
+        await store.closeVisit(openVisit, now, diffMinutes(openVisit.entry_time, now), "ADMIN");
+        updated = await store.getStudent(id);
       }
     }
-
-    const updated = db.prepare("SELECT * FROM students WHERE id = ?").get(id);
-    broadcastUpdate("student-updated");
+    await broadcastUpdate("student-updated");
     return sendJson(res, 200, { student: updated });
   }
 
   if (studentMatch && method === "DELETE") {
-    if (!requireAdmin(req)) {
+    if (!(await requireAdmin(req))) {
       return sendJson(res, 401, { error: "Invalid Admin PIN" });
     }
     const id = Number(studentMatch[1]);
-    const resDel = db.prepare("DELETE FROM students WHERE id = ?").run(id);
-    if (resDel.changes === 0) {
+    if (!(await store.deleteStudent(id))) {
       return sendJson(res, 404, { error: "Student not found" });
     }
-    broadcastUpdate("student-deleted");
+    await broadcastUpdate("student-deleted");
     return sendJson(res, 200, { ok: true });
   }
 
   if (pathname === "/api/admin/verify" && method === "POST") {
     const body = await readJsonBody(req);
-    const { adminPin } = getSettingsMap();
+    const { adminPin } = await getSettingsMap();
     if (String(body.pin || "") !== String(adminPin)) {
       return sendJson(res, 401, { error: "Incorrect Admin PIN" });
     }
@@ -1111,12 +992,12 @@ async function handleApi(req, res, url) {
   // Change the admin PIN. Needs the current PIN, unless the request comes from
   // a signed-in Google account that is itself an admin.
   if (pathname === "/api/admin/pin" && method === "POST") {
-    const ctx = getAuthContext(req);
+    const ctx = await getAuthContext(req);
     if (!ctx.isAdmin) {
       return sendJson(res, 403, { error: "Admin access required" });
     }
     const body = await readJsonBody(req);
-    const { adminPin } = getSettingsMap();
+    const { adminPin } = await getSettingsMap();
     const current = String(body.currentPin || "");
     const next = String(body.newPin || "").trim();
     const googleAdmin = Boolean(ctx.user) && ctx.role === "admin";
@@ -1129,9 +1010,7 @@ async function handleApi(req, res, url) {
     if (next === String(adminPin)) {
       return sendJson(res, 400, { error: "That's already the current PIN" });
     }
-    db.prepare(
-      "INSERT INTO settings (key, value) VALUES ('admin_pin', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
-    ).run(next);
+    await store.setSettings({ admin_pin: next });
     return sendJson(res, 200, { ok: true });
   }
 
@@ -1145,13 +1024,12 @@ async function handleApi(req, res, url) {
   }
 
   if (pathname === "/api/settings" && method === "PATCH") {
-    if (!requireAdmin(req)) {
+    if (!(await requireAdmin(req))) {
       return sendJson(res, 401, { error: "Invalid Admin PIN" });
     }
     const body = await readJsonBody(req);
-    const upsert = db.prepare(
-      "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
-    );
+    const changes = {};
+    const upsert = { run: (k, v) => { changes[k] = v; } };
 
     if (body.gymName && String(body.gymName).trim()) {
       upsert.run("gym_name", String(body.gymName).trim());
@@ -1190,8 +1068,9 @@ async function handleApi(req, res, url) {
       upsert.run("enforce_gender_timing", body.enforceGenderTiming ? "1" : "0");
     }
 
-    broadcastUpdate("settings");
-    return sendJson(res, 200, { ok: true, settings: getSettingsMap() });
+    await store.setSettings(changes);
+    await broadcastUpdate("settings");
+    return sendJson(res, 200, { ok: true, settings: await getSettingsMap() });
   }
 
   return sendJson(res, 404, { error: "API route not found" });
@@ -1229,7 +1108,8 @@ function serveStatic(req, res, url) {
   fs.createReadStream(filePath).pipe(res);
 }
 
-const server = http.createServer(async (req, res) => {
+// One handler for both: the local server below and Vercel's function (api/index.mjs)
+export async function handler(req, res) {
   try {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     if (url.pathname.startsWith("/api/")) {
@@ -1243,8 +1123,11 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 500, { error: err?.message || "Internal server error" });
     }
   }
-});
+}
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`IIIT-NR Gym Entry/Exit App running at http://localhost:${PORT}`);
-});
+// On Vercel the platform calls handler(); run a server only when started directly
+if (!process.env.VERCEL && process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  http.createServer(handler).listen(PORT, "0.0.0.0", () => {
+    console.log(`IIIT-NR Gym Entry/Exit App running at http://localhost:${PORT} (data: ${store.kind})`);
+  });
+}

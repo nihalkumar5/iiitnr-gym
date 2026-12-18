@@ -1,5 +1,6 @@
 import { $, api, escapeHtml, initShell } from "/shared.js?v=21";
 import { runOnboarding } from "/onboarding.js?v=21";
+import { mascot, setMood, setMascotGender } from "/mascot.js?v=21";
 
 const state = {
   authUser: null,
@@ -81,6 +82,12 @@ function renderStatus() {
     sub = `Until ${endOf(t.activeRange)}`;
     dot.classList.add("other");
   }
+  const pctNow = (snap.insideCount || 0) / (snap.maxCapacity || 40);
+  const mood = dot.classList.contains("open") ? (pctNow >= 0.75 ? "curious" : "happy") : "sleepy";
+  const slot = $("hsMascot");
+  const tone = setMascotGender(gender);
+  if (slot && slot.firstElementChild?.dataset.tone !== tone) slot.innerHTML = mascot(mood, { size: 58 });
+  else setMood(slot, mood);
   $("hsTitle").textContent = title;
   $("hsSub").textContent = sub;
 
@@ -238,6 +245,8 @@ async function maybeOnboard(data) {
     },
   });
 }
+
+if ($("loginMascot")) $("loginMascot").innerHTML = mascot("proud", { size: 88, label: "Rep, the gym mascot" });
 
 initShell("home", (snap) => {
   gymName = snap.gymName;

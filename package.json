@@ -9,7 +9,10 @@
     "dev": "node --watch server.mjs"
   },
   "engines": {
-    "node": ">=22.5.0"
+    "node": "22.x"
   },
-  "private": true
+  "private": true,
+  "dependencies": {
+    "firebase-admin": "^13.10.0"
+  }
 }

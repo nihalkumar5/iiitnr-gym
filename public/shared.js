@@ -324,6 +324,7 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
   async function refresh() {
     try {
       const snap = await api("/api/status");
+      if (snap.live) liveMode = snap.live;
       if ($("sidebarGymName")) $("sidebarGymName").textContent = snap.gymName;
       if ($("mobileGymName")) $("mobileGymName").textContent = snap.gymName;
       if ($("sidebarInside")) $("sidebarInside").textContent = snap.insideCount;
@@ -352,6 +353,9 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
     }
   }
 
+  let liveMode = null;
+
+  // Local server: Server-Sent Events
   function connectEvents() {
     const es = new EventSource("/api/events");
     es.onmessage = () => refresh();
@@ -361,9 +365,46 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
     };
   }
 
+  // Live site: listen to one Firestore document the server touches on every change
+  async function connectFirestore(firebaseConfig) {
+    try {
+      const [{ initializeApp, getApps }, fsMod] = await Promise.all([
+        import("https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js"),
+        import("https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js"),
+      ]);
+      const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+      const fsdb = fsMod.getFirestore(app);
+      let first = true;
+      let timer = null;
+      fsMod.onSnapshot(
+        fsMod.doc(fsdb, "meta", "live"),
+        () => {
+          if (first) { first = false; return; }
+          clearTimeout(timer);
+          timer = setTimeout(refresh, 250); // a burst of scans becomes one reload
+        },
+        () => startPolling()
+      );
+    } catch (err) {
+      console.warn("Live updates unavailable, polling instead", err);
+      startPolling();
+    }
+  }
+
+  let pollTimer = null;
+  function startPolling() {
+    if (pollTimer) return;
+    pollTimer = setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, 30000);
+  }
+
   loadRoleNav();
-  refresh();
-  connectEvents();
+  refresh().then(() => {
+    if (liveMode?.mode === "firestore") connectFirestore(liveMode.firebaseConfig);
+    else if (liveMode?.mode === "poll") startPolling();
+    else connectEvents();
+  });
   return { refresh, loadRoleNav };
 }
 

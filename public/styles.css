@@ -4396,3 +4396,49 @@ body[data-page="admin"] .page-header .eyebrow::before {
   .settings-form { padding-bottom: 120px; }
   .save-bar #discardSettingsBtn { display: none; }
 }
+
+/* ============ MASCOT (Rep) ============ */
+.mascot{display:inline-block;width:var(--m-size,96px);height:calc(var(--m-size,96px) * 1.05);flex:none;line-height:0;-webkit-tap-highlight-color:transparent}
+.mascot-svg{width:100%;height:100%;overflow:visible}
+.mascot-body{transform-box:fill-box;transform-origin:50% 100%;animation:m-breathe 3.2s ease-in-out infinite}
+.mascot-shadow{transform-box:fill-box;transform-origin:50% 50%;animation:m-shadow 3.2s ease-in-out infinite}
+.mascot .m-eye{transform-box:fill-box;transform-origin:50% 50%;animation:m-blink 4.6s infinite}
+.mascot .m-eye + .m-eye{animation-delay:.02s}
+.mascot-z{opacity:0}
+.mascot.mood-sleepy .mascot-z{opacity:1}
+.mascot.mood-sleepy .mascot-z text{animation:m-z 2.6s ease-in-out infinite}
+.mascot.mood-sleepy .mascot-z text + text{animation-delay:.9s}
+.mascot.mood-sleepy .mascot-body{animation-duration:4.4s}
+.mascot.mood-excited .mascot-body{animation:m-bounce .9s cubic-bezier(.3,0,.3,1) infinite}
+.mascot.mood-excited .mascot-shadow{animation:m-shadow-b .9s cubic-bezier(.3,0,.3,1) infinite}
+.mascot.mood-fired .mascot-body{animation:m-pump 1.6s ease-in-out infinite}
+.mascot.mood-sad .mascot-body{animation-duration:4.6s}
+.mascot.is-hop .mascot-body{animation:m-hop .55s cubic-bezier(.3,1.4,.5,1)}
+.mascot.is-hop .mascot-shadow{animation:m-shadow-b .55s ease-out}
+@keyframes m-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,.975)}}
+@keyframes m-shadow{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+@keyframes m-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes m-bounce{0%,100%{transform:translateY(0) scale(1.04,.96)}15%{transform:translateY(0) scale(.96,1.05)}45%{transform:translateY(-12%) scale(.98,1.02)}75%{transform:translateY(0) scale(1.06,.94)}}
+@keyframes m-shadow-b{0%,100%{transform:scale(1);opacity:.18}45%{transform:scale(.72);opacity:.09}}
+@keyframes m-pump{0%,100%{transform:scale(1)}40%{transform:scale(1.05,.95)}55%{transform:scale(.97,1.04)}}
+@keyframes m-hop{0%{transform:scale(1)}25%{transform:translateY(0) scale(1.1,.88)}55%{transform:translateY(-14%) scale(.94,1.07)}80%{transform:translateY(0) scale(1.05,.95)}100%{transform:scale(1)}}
+@keyframes m-z{0%{opacity:0;transform:translate(0,6px)}30%{opacity:1}100%{opacity:0;transform:translate(6px,-10px)}}
+@media (prefers-reduced-motion:reduce){.mascot *{animation:none!important}.mascot.mood-sleepy .mascot-z text{opacity:1}}
+
+/* Mascot on onboarding */
+.ob-mascot{display:flex;justify-content:center;margin:0 0 6px}
+.ob-q .ob-mascot{justify-content:flex-start;margin:-4px 0 10px}
+.ob-welcome .ob-mascot{justify-content:flex-start;margin:0 0 18px -8px}
+.ob-welcome .ob-mascot .mascot{animation:m-drop .8s cubic-bezier(.3,1.5,.5,1) both}
+.ob-done .ob-mascot{position:relative;z-index:1;margin-bottom:14px}
+@keyframes m-drop{0%{opacity:0;transform:translateY(-40px) scale(.7)}60%{opacity:1}100%{transform:none}}
+
+/* Mascot on home status card */
+.status-top{position:relative}
+.status-top .status-mascot{order:3;margin-left:auto;margin-top:-10px;margin-bottom:-14px}
+
+/* Mascot in the login card */
+.login-hero-top .login-mascot{display:block;margin:-4px 0 10px}
+
+/* Mascot on progress streak */
+.streak-hero .streak-mascot{flex:none}
