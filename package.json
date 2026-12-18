@@ -1,0 +1,15 @@
+{
+  "name": "iiitnr-gym",
+  "version": "1.0.0",
+  "description": "IIIT-NR Gym Entry/Exit QR & Occupancy Tracker",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "private": true
+}

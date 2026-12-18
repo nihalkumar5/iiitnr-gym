@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#fbf8f4" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <title>IIIT-NR Gym — Settings</title>
+  <link rel="stylesheet" href="/styles.css?v=21" />
+  <script type="module" src="/admin.js?v=21"></script>
+</head>
+<body data-page="settings">
+  <div class="app-shell">
+    <aside class="sidebar no-print">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></div>
+        <div>
+          <h1 id="sidebarGymName">IIIT-NR Gym</h1>
+          <p class="subtitle">Entry &amp; exit</p>
+        </div>
+      </div>
+
+      <div class="nav-label">Menu</div>
+      <nav id="sidebarNav" class="nav-list" aria-label="Main"></nav>
+
+      <div class="sidebar-footer">
+        <div class="occupancy-widget">
+          <div class="occupancy-widget-top">
+            <span>Inside now</span>
+            <span class="pulse-dot"></span>
+          </div>
+          <div class="occupancy-widget-val">
+            <span id="sidebarInside">0</span>
+            <small id="sidebarCap">/ 40</small>
+          </div>
+          <div class="progress-track">
+            <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <nav id="mobileNav" class="mobile-nav no-print" aria-label="Main"></nav>
+
+      <header class="page-header no-print">
+        <div>
+          <div class="eyebrow">Manage</div>
+          <h2>Settings</h2>
+          <p>Gym details, hours and Google sign-in.</p>
+        </div>
+        <div class="header-actions"><button id="adminLockBtn" class="btn btn-ghost btn-sm hidden"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Lock</span></button><div id="authUserPill" class="account hidden">
+          <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
+            <span id="accountAvatar" class="account-avatar">U</span>
+          </button>
+          <div id="accountMenu" class="account-menu" role="menu">
+            <div class="account-menu-head">
+              <span id="accountAvatarLg" class="account-avatar lg">U</span>
+              <div class="account-who"><strong id="accountName">Member</strong><span id="authUserEmail"></span></div>
+            </div>
+            <a href="/?view=pass" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h3v3"/></svg><span>My pass</span></a>
+            <a href="/progress" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Progress</span></a>
+            <a href="/profile" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profile and ID card</span></a>
+            <button type="button" id="logoutBtn" role="menuitem" class="danger"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg><span>Sign out</span></button>
+          </div>
+        </div></div>
+      </header>
+
+      <main class="container">
+        <div id="adminLockBox" class="card admin-lock">
+          <div class="lock-icon"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <h2>Staff sign-in</h2>
+          <p class="muted-note mt-8">Enter the admin PIN to manage members and settings.</p>
+          <form id="adminUnlockForm" class="inline-form mt-24">
+            <input type="password" id="adminPinInput" class="search-pill mono" placeholder="PIN" inputmode="numeric" autocomplete="current-password" required />
+            <button type="submit" class="btn btn-primary">Unlock</button>
+          </form>
+          <div id="adminUnlockError" class="error-text hidden"></div>
+        </div>
+
+        <div id="adminDashboard" class="hidden settings-wrap">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3>Gym</h3>
+                  <p class="card-sub">Name, capacity and who can manage it</p>
+                </div>
+              </div>
+              <form id="adminSettingsForm" class="stack-form">
+                <div class="form-row">
+                  <label>Gym name
+                    <input type="text" id="setGymName" required />
+                  </label>
+                  <label>Max capacity
+                    <input type="number" id="setMaxCap" class="mono" min="1" max="500" required />
+                  </label>
+                </div>
+                <label>New admin PIN
+                  <input type="password" id="setNewPin" minlength="4" placeholder="Leave blank to keep the current PIN" />
+                </label>
+                <label>Admin emails
+                  <input type="text" id="setAdminEmails" placeholder="admin@iiitnr.edu.in, &hellip;" />
+                </label>
+
+                <div class="form-section">
+                  <div class="form-section-title">Gym hours</div>
+                  <div class="slot-editors">
+                    <div class="slot-editor" data-target="setMaleSlots">
+                      <div class="se-head"><span class="slot-dot male"></span><strong>Male</strong><span class="se-sum"></span></div>
+                      <div class="se-rows"></div>
+                      <button type="button" class="se-add">+ Add time slot</button>
+                      <input type="hidden" id="setMaleSlots" />
+                    </div>
+                    <div class="slot-editor" data-target="setFemaleSlots">
+                      <div class="se-head"><span class="slot-dot female"></span><strong>Female</strong><span class="se-sum"></span></div>
+                      <div class="se-rows"></div>
+                      <button type="button" class="se-add">+ Add time slot</button>
+                      <input type="hidden" id="setFemaleSlots" />
+                    </div>
+                  </div>
+                  <label class="check-row">
+                    <input type="checkbox" id="setEnforceTiming" />
+                    <span>Only allow entry during the member&rsquo;s hours</span>
+                  </label>
+                </div>
+
+                <div class="form-section">
+                  <div class="form-section-title">Google sign-in</div>
+                  <div class="fb-status">
+                    <span id="fbStatusDot" class="status-dot closed"></span>
+                    <div class="fb-status-text">
+                      <strong id="fbStatusTitle">Not set up</strong>
+                      <span id="fbStatusSub">Add your Firebase project so students can sign in with Google.</span>
+                    </div>
+                    <button type="button" id="fbEditBtn" class="btn btn-ghost btn-xs">Edit</button>
+                  </div>
+                  <div id="fbFields" class="fb-fields hidden">
+                    <label>API key
+                      <input type="password" id="setFbApiKey" class="mono" placeholder="apiKey" autocomplete="off" spellcheck="false" />
+                    </label>
+                    <div class="form-row">
+                      <label>Auth domain
+                        <input type="text" id="setFbAuthDomain" class="mono" placeholder="project.firebaseapp.com" spellcheck="false" />
+                      </label>
+                      <label>Project ID
+                        <input type="text" id="setFbProjectId" class="mono" placeholder="project-id" spellcheck="false" />
+                      </label>
+                    </div>
+                    <p class="muted-note">Firebase Console &rarr; Project settings &rarr; Your apps. The web API key is not a secret; sign-in is protected by your Firebase authorized domains.</p>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Save settings</button>
+                <div id="settingsMsg" class="hidden"></div>
+              </form>
+            </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

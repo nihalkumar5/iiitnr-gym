@@ -1,0 +1,20 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Live database (real member data) — never commit
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# macOS / external-drive junk
+.DS_Store
+._*
+
+# Local tooling and backups
+.claude/
+.ui-backup-*/
+node_modules/
+*.log

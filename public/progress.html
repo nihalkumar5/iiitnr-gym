@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#fbf8f4" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <title>IIIT-NR Gym — Progress</title>
+  <link rel="stylesheet" href="/styles.css?v=21" />
+  <script type="module" src="/progress.js?v=21"></script>
+</head>
+<body data-page="progress">
+  <div class="app-shell">
+    <aside class="sidebar no-print">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></div>
+        <div>
+          <h1 id="sidebarGymName">IIIT-NR Gym</h1>
+          <p class="subtitle">Entry &amp; exit</p>
+        </div>
+      </div>
+
+      <div class="nav-label">Menu</div>
+      <nav id="sidebarNav" class="nav-list" aria-label="Main"></nav>
+
+      <div class="sidebar-footer">
+        <div class="occupancy-widget">
+          <div class="occupancy-widget-top">
+            <span>Inside now</span>
+            <span class="pulse-dot"></span>
+          </div>
+          <div class="occupancy-widget-val">
+            <span id="sidebarInside">0</span>
+            <small id="sidebarCap">/ 40</small>
+          </div>
+          <div class="progress-track">
+            <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <nav id="mobileNav" class="mobile-nav no-print" aria-label="Main"></nav>
+
+      <header class="page-header no-print">
+        <div>
+          <div class="eyebrow">Your training</div>
+          <h2>Progress</h2>
+          <p>Every day you check in at the gym counts toward your streak.</p>
+        </div>
+        <div class="header-actions"><div id="authUserPill" class="account hidden">
+          <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
+            <span id="accountAvatar" class="account-avatar">U</span>
+          </button>
+          <div id="accountMenu" class="account-menu" role="menu">
+            <div class="account-menu-head">
+              <span id="accountAvatarLg" class="account-avatar lg">U</span>
+              <div class="account-who"><strong id="accountName">Member</strong><span id="authUserEmail"></span></div>
+            </div>
+            <a href="/?view=pass" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h3v3"/></svg><span>My pass</span></a>
+            <a href="/progress" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Progress</span></a>
+            <a href="/profile" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profile and ID card</span></a>
+            <button type="button" id="logoutBtn" role="menuitem" class="danger"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg><span>Sign out</span></button>
+          </div>
+        </div></div>
+      </header>
+
+      <main class="container">
+        <div id="progressRestricted" class="card admin-lock center hidden">
+          <div class="lock-icon"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+          <h2>Sign in to see your progress</h2>
+          <p class="muted-note mt-8">We track every day you check in at the gym.</p>
+          <div class="mt-24"><a href="/" class="btn btn-primary">Go to sign in</a></div>
+        </div>
+
+        <div id="progressContent" class="progress-wrap hidden">
+          <section class="streak-hero">
+            <div class="streak-main">
+              <span class="streak-icon"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.5 3 3 4.6 4.4 6.6A6.5 6.5 0 1 1 6 12.2c0-1.6.6-3 1.5-4 .2 1.5 1 2.6 2.2 3.2C9.6 8 10.4 5 12 3z"/></svg></span>
+              <div>
+                <div class="streak-num"><span id="prStreak">0</span></div>
+                <p id="prStreakLabel" class="streak-label">day streak</p>
+              </div>
+            </div>
+            <div class="week-ring" aria-label="This week">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ring-bg" cx="60" cy="60" r="50" />
+                <circle class="ring-fg" id="prWeekRing" cx="60" cy="60" r="50" />
+              </svg>
+              <div class="week-ring-text"><strong id="prWeekText">0/3</strong><span>this week</span></div>
+            </div>
+            <div id="prWeekDots" class="wk-dots wk-dots-dark"></div>
+          </section>
+
+          <div class="pr-stats">
+            <div class="pr-stat"><span class="pr-stat-k">Days trained</span><strong id="prTotalDays">0</strong></div>
+            <div class="pr-stat"><span class="pr-stat-k">Time in gym</span><strong id="prTotalTime">0h</strong></div>
+            <div class="pr-stat"><span class="pr-stat-k">Avg session</span><strong id="prAvg">0m</strong></div>
+            <div class="pr-stat"><span class="pr-stat-k">Best streak</span><strong id="prBest">0</strong></div>
+          </div>
+
+          <section class="card cal-card">
+            <div class="cal-head">
+              <div>
+                <h3 id="calTitle">Month</h3>
+                <p class="card-sub" id="calMonthCount">0 days trained</p>
+              </div>
+              <div class="cal-nav">
+                <button type="button" id="calPrev" class="icon-btn" aria-label="Previous month"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+                <button type="button" id="calNext" class="icon-btn" aria-label="Next month"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+            <div class="cal-week"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+            <div id="calGrid" class="cal-grid"></div>
+            <div class="cal-legend"><span><i class="lg-on"></i>Trained</span><span><i class="lg-today"></i>Today</span></div>
+          </section>
+
+          <section class="card flush">
+            <div class="card-head"><div><h3>Recent sessions</h3><p class="card-sub">Your last few check-ins</p></div></div>
+            <ul id="recentList" class="session-list"><li class="session-empty">No sessions yet.</li></ul>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

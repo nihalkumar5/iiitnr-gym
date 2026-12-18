@@ -1,0 +1,464 @@
+import {
+  $,
+  api,
+  avatarColor,
+  escapeHtml,
+  fmtTime,
+  getAdminPin,
+  initials,
+  initShell,
+  setAdminPin,
+} from "/shared.js?v=21";
+
+// One script for the three admin screens: dashboard, members, settings.
+const PAGE = document.body.dataset.page || "admin";
+const on = (id, evt, fn) => $(id)?.addEventListener(evt, fn);
+const setText = (id, v) => {
+  if ($(id)) $(id).textContent = v;
+};
+
+let latestSnapshot = null;
+let unlocked = false;
+
+const { refresh, loadRoleNav } = initShell(PAGE, (snap) => {
+  latestSnapshot = snap;
+  if (snap.totalStudents !== undefined) {
+    setText("admTotalStudents", snap.totalStudents);
+    setText("admInside", snap.insideCount);
+    setText("admToday", snap.todayVisits);
+    setText("admBanned", snap.bannedCount);
+    renderDashboard(snap);
+  }
+  if (unlocked && PAGE === "members") loadAdminStudents();
+});
+
+// ---------- Dashboard ----------
+function renderDashboard(snap) {
+  if (PAGE !== "admin") return;
+  const now = new Date();
+  const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  setText("dashDate", `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]}`);
+
+  // Check-ins per hour, 5 AM to 10 PM
+  const counts = {};
+  for (const v of snap.todayList || []) {
+    const h = Number(String(v.entry_time).slice(11, 13));
+    counts[h] = (counts[h] || 0) + 1;
+  }
+  const hours = Array.from({ length: 18 }, (_, i) => i + 5);
+  const max = Math.max(1, ...hours.map((h) => counts[h] || 0));
+  const label = (h) => (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? "a" : "p");
+  const busiest = hours.reduce((a, h) => ((counts[h] || 0) > (counts[a] || 0) ? h : a), hours[0]);
+  if ($("hourChart")) {
+    $("hourChart").innerHTML = hours
+      .map((h, i) => {
+        const c = counts[h] || 0;
+        const pct = Math.round((c / max) * 100);
+        const cls = [h === now.getHours() ? "now" : "", c ? "" : "zero"].join(" ");
+        return `<div class="hc-col ${cls}" title="${label(h)}: ${c} check-in${c === 1 ? "" : "s"}">
+          <span class="hc-val">${c || ""}</span>
+          <span class="hc-bar" style="--h:${Math.max(pct, 3)}%;--i:${i}"></span>
+          <span class="hc-lbl">${h % 3 === 2 ? label(h) : ""}</span>
+        </div>`;
+      })
+      .join("");
+  }
+  setText(
+    "hourChartSub",
+    snap.todayVisits ? `${snap.todayVisits} check-ins · busiest around ${label(busiest)}m` : "No check-ins yet today"
+  );
+
+  const inside = snap.insideList || [];
+  setText("dashInsideSub", inside.length ? `${inside.length} of ${snap.maxCapacity}` : "Nobody inside");
+  if ($("dashInsideList")) {
+    $("dashInsideList").innerHTML = inside.length
+      ? inside
+          .slice(0, 6)
+          .map(
+            (r) => `<li>
+              <span class="avatar" style="background:${avatarColor(r.name)}">${escapeHtml(initials(r.name))}</span>
+              <span class="pl-mid"><strong>${escapeHtml(r.name)}</strong><small>${escapeHtml(r.roll_no)}</small></span>
+              <span class="pl-time">since ${escapeHtml(fmtTime(r.entry_time))}</span>
+            </li>`
+          )
+          .join("")
+      : `<li class="pl-empty">The gym is empty right now.</li>`;
+  }
+
+  if ($("dashRecent")) {
+    const recent = snap.recentVisits || [];
+    $("dashRecent").innerHTML = recent.length
+      ? recent
+          .slice(0, 8)
+          .map((v) => {
+            const out = Boolean(v.exit_time);
+            return `<li>
+              <span class="act-ic ${out ? "out" : "in"}">${out ? "↗" : "↘"}</span>
+              <span class="pl-mid"><strong>${escapeHtml(v.name)}</strong><small>${out ? `Checked out · ${v.duration_minutes ?? 0} min` : "Checked in"}</small></span>
+              <span class="pl-time">${escapeHtml(fmtTime(out ? v.exit_time : v.entry_time))}</span>
+            </li>`;
+          })
+          .join("")
+      : `<li class="pl-empty">No activity yet.</li>`;
+  }
+}
+
+// ---------- Gym hours editor (Settings) ----------
+// Each editor keeps its hidden input in the server's "HH:MM-HH:MM,HH:MM-HH:MM" format.
+function to12h(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+function initSlotEditor(editor) {
+  const hidden = $(editor.dataset.target);
+  const rows = editor.querySelector(".se-rows");
+  const sum = editor.querySelector(".se-sum");
+
+  const sync = () => {
+    const parts = [];
+    let total = 0;
+    rows.querySelectorAll(".se-row").forEach((row) => {
+      const [from, to] = row.querySelectorAll("input");
+      const ok = from.value && to.value && from.value < to.value;
+      row.classList.toggle("invalid", Boolean(from.value && to.value && !ok));
+      if (ok) {
+        parts.push(`${from.value}-${to.value}`);
+        const [fh, fm] = from.value.split(":").map(Number);
+        const [th, tm] = to.value.split(":").map(Number);
+        total += th * 60 + tm - (fh * 60 + fm);
+      }
+    });
+    hidden.value = parts.join(",");
+    sum.textContent = parts.length ? `${Math.floor(total / 60)}h${total % 60 ? ` ${total % 60}m` : ""} a day` : "Closed";
+  };
+
+  const addRow = (from = "", to = "") => {
+    const row = document.createElement("div");
+    row.className = "se-row";
+    row.innerHTML = `
+      <input type="time" value="${from}" aria-label="From" step="300" />
+      <span class="se-dash">to</span>
+      <input type="time" value="${to}" aria-label="To" step="300" />
+      <button type="button" class="se-remove" aria-label="Remove slot">&times;</button>
+      <span class="se-err">End time must be after start time</span>`;
+    row.querySelectorAll("input").forEach((i) => i.addEventListener("input", sync));
+    row.querySelector(".se-remove").addEventListener("click", () => {
+      row.remove();
+      sync();
+    });
+    rows.appendChild(row);
+    sync();
+    return row;
+  };
+
+  rows.innerHTML = "";
+  String(hidden.value || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .forEach((pair) => {
+      const [from, to] = pair.split("-").map((t) => t.trim().padStart(5, "0"));
+      addRow(from, to);
+    });
+  if (!rows.children.length) addRow();
+  sync();
+
+  if (!editor.dataset.bound) {
+    editor.dataset.bound = "1";
+    editor.querySelector(".se-add").addEventListener("click", () => {
+      const last = [...rows.querySelectorAll(".se-row input:last-of-type")].pop()?.value || "";
+      addRow(last, "").querySelector("input").focus();
+    });
+  }
+}
+
+// Google sign-in: show a status line; the raw config only when editing
+function renderFirebaseStatus(cfg) {
+  const ok = Boolean(cfg?.apiKey && cfg?.projectId);
+  $("fbStatusDot").className = `status-dot ${ok ? "open" : "closed"}`;
+  setText("fbStatusTitle", ok ? "Connected" : "Not set up");
+  setText(
+    "fbStatusSub",
+    ok ? `Firebase project ${cfg.projectId}` : "Add your Firebase project so students can sign in with Google."
+  );
+  setText("fbEditBtn", ok ? "Edit" : "Set up");
+  $("fbFields").classList.toggle("hidden", ok);
+}
+on("fbEditBtn", "click", () => {
+  const fields = $("fbFields");
+  const opening = fields.classList.contains("hidden");
+  fields.classList.toggle("hidden", !opening);
+  setText("fbEditBtn", opening ? "Done" : "Edit");
+});
+
+function initSlotEditors() {
+  document.querySelectorAll(".slot-editor").forEach(initSlotEditor);
+}
+
+// ---------- Lock / unlock ----------
+async function renderAdminView() {
+  let authData = null;
+  try {
+    authData = await api("/api/auth/me");
+  } catch {
+    // ignore
+  }
+  unlocked = Boolean(getAdminPin() || authData?.isAdmin);
+
+  $("adminLockBox").classList.toggle("hidden", unlocked);
+  $("adminDashboard").classList.toggle("hidden", !unlocked);
+  $("adminLockBtn")?.classList.toggle("hidden", !getAdminPin());
+  if (!unlocked) return;
+
+  if (latestSnapshot) renderDashboard(latestSnapshot);
+
+  if (PAGE === "settings") {
+    const snap = latestSnapshot || (await api("/api/status").catch(() => null));
+    if (snap) {
+      $("setGymName").value = snap.gymName;
+      $("setMaxCap").value = snap.maxCapacity;
+      if (snap.timing) {
+        $("setMaleSlots").value = snap.timing.maleSlotsRaw || "";
+        $("setFemaleSlots").value = snap.timing.femaleSlotsRaw || "";
+        $("setEnforceTiming").checked = Boolean(snap.timing.enforceGenderTiming);
+      }
+    }
+    if (authData?.firebaseConfig) {
+      $("setFbApiKey").value = authData.firebaseConfig.apiKey || "";
+      $("setFbAuthDomain").value = authData.firebaseConfig.authDomain || "";
+      $("setFbProjectId").value = authData.firebaseConfig.projectId || "";
+    }
+    if (authData?.adminEmails) $("setAdminEmails").value = authData.adminEmails.join(", ");
+    renderFirebaseStatus(authData?.firebaseConfig);
+    initSlotEditors();
+  }
+
+  if (PAGE === "members") {
+    await loadAdminStudents();
+    if (window.location.hash === "#add") {
+      $("add")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      setTimeout(() => $("adminAddStudentForm")?.querySelector("input")?.focus(), 400);
+    }
+  }
+}
+
+on("adminUnlockForm", "submit", async (e) => {
+  e.preventDefault();
+  const pin = $("adminPinInput").value.trim();
+  const errEl = $("adminUnlockError");
+  errEl.classList.add("hidden");
+  try {
+    await api("/api/admin/verify", { method: "POST", body: JSON.stringify({ pin }) });
+    setAdminPin(pin);
+    $("adminPinInput").value = "";
+    await Promise.all([loadRoleNav(), refresh(), renderAdminView()]);
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.classList.remove("hidden");
+  }
+});
+
+on("adminLockBtn", "click", async () => {
+  setAdminPin("");
+  await api("/api/admin/lock", { method: "POST" }).catch(() => {});
+  await loadRoleNav();
+  renderAdminView();
+});
+
+// ---------- Members ----------
+async function loadAdminStudents() {
+  const tbody = $("adminStudentsBody");
+  if (!tbody) return;
+  const q = $("adminStudentSearch").value.trim();
+  try {
+    const data = await api(`/api/students?q=${encodeURIComponent(q)}`);
+    if (!data.students.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No students found.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = data.students
+      .map((s) => {
+        const bg = avatarColor(s.name);
+        const ini = initials(s.name);
+        const role = s.role || "student";
+        const gender = s.gender || "";
+        const statusBadge = s.is_banned
+          ? `<span class="badge badge-red" title="${escapeHtml(s.ban_reason || "")}">Banned</span>`
+          : s.is_inside
+          ? `<span class="badge badge-green">Inside</span>`
+          : `<span class="badge badge-gray">Active</span>`;
+
+        const banBtnLabel = s.is_banned ? "Unban" : "Ban";
+        return `
+        <tr>
+          <td>
+            <div class="member-cell">
+              <div class="avatar" style="background:${bg}">${escapeHtml(ini)}</div>
+              <div class="member-meta">
+                <span class="member-name">${escapeHtml(s.name)}</span>
+                <span class="member-sub">${escapeHtml(s.roll_no)}</span>
+              </div>
+            </div>
+          </td>
+          <td>${escapeHtml(s.branch || "-")}</td>
+          <td>
+            <select class="role-select" onchange="changeGender(${s.id}, this.value)">
+              <option value="" ${gender === "" ? "selected" : ""}>Unset</option>
+              <option value="Male" ${gender === "Male" ? "selected" : ""}>Male</option>
+              <option value="Female" ${gender === "Female" ? "selected" : ""}>Female</option>
+            </select>
+          </td>
+          <td>
+            <select class="role-select" onchange="changeRole(${s.id}, this.value)">
+              <option value="student" ${role === "student" ? "selected" : ""}>Student</option>
+              <option value="gatekeeper" ${role === "gatekeeper" ? "selected" : ""}>Gatekeeper</option>
+              <option value="admin" ${role === "admin" ? "selected" : ""}>Admin</option>
+            </select>
+          </td>
+          <td class="tabular">${s.total_visits}</td>
+          <td>${statusBadge}</td>
+          <td class="btn-group">
+            <a class="btn btn-ghost btn-xs" href="/?roll=${encodeURIComponent(s.roll_no)}">Pass</a>
+            <button class="btn btn-ghost btn-xs" onclick="toggleBan(${s.id}, ${s.is_banned ? 1 : 0})">${banBtnLabel}</button>
+            <button class="btn btn-danger btn-xs" onclick="deleteStudent(${s.id}, '${escapeHtml(s.roll_no)}')">Delete</button>
+          </td>
+        </tr>`;
+      })
+      .join("");
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+window.changeGender = async function (id, gender) {
+  try {
+    await api(`/api/students/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ gender }),
+    });
+    await Promise.all([loadAdminStudents(), refresh()]);
+  } catch (err) {
+    alert(err.message);
+    loadAdminStudents();
+  }
+};
+
+window.changeRole = async function (id, role) {
+  try {
+    await api(`/api/students/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    });
+    await Promise.all([loadAdminStudents(), loadRoleNav(), refresh()]);
+  } catch (err) {
+    alert(err.message);
+    loadAdminStudents();
+  }
+};
+
+on("adminStudentSearch", "input", loadAdminStudents);
+
+window.toggleBan = async function (id, currentlyBanned) {
+  let banReason = "";
+  if (!currentlyBanned) {
+    const input = prompt("Reason for banning student (optional):", "Rule violation");
+    if (input === null) return;
+    banReason = input;
+  }
+  try {
+    await api(`/api/students/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        is_banned: !currentlyBanned,
+        ban_reason: banReason,
+      }),
+    });
+    await Promise.all([loadAdminStudents(), refresh()]);
+  } catch (err) {
+    alert(err.message);
+  }
+};
+
+window.deleteStudent = async function (id, rollNo) {
+  if (!confirm(`Delete student ${rollNo} and all their visit logs?`)) return;
+  try {
+    await api(`/api/students/${id}`, { method: "DELETE" });
+    await Promise.all([loadAdminStudents(), refresh()]);
+  } catch (err) {
+    alert(err.message);
+  }
+};
+
+on("adminAddStudentForm", "submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const msg = $("adminAddMsg");
+  msg.className = "hidden";
+  const payload = Object.fromEntries(new FormData(form).entries());
+  try {
+    const res = await api("/api/students", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    form.reset();
+    msg.className = "success-text";
+    msg.textContent = `Added ${res.student.roll_no}`;
+    await Promise.all([loadAdminStudents(), refresh()]);
+  } catch (err) {
+    msg.className = "error-text";
+    msg.textContent = err.message;
+  }
+});
+
+on("adminSettingsForm", "submit", async (e) => {
+  e.preventDefault();
+  const msg = $("settingsMsg");
+  msg.className = "hidden";
+  if (document.querySelector(".se-row.invalid")) {
+    msg.className = "error-text";
+    msg.textContent = "Fix the highlighted time slots first.";
+    return;
+  }
+  const gymName = $("setGymName").value.trim();
+  const maxCapacity = Number($("setMaxCap").value);
+  const newPin = $("setNewPin").value.trim();
+  const firebaseApiKey = $("setFbApiKey").value.trim();
+  const firebaseAuthDomain = $("setFbAuthDomain").value.trim();
+  const firebaseProjectId = $("setFbProjectId").value.trim();
+  const adminEmails = $("setAdminEmails").value.trim();
+  const maleSlots = $("setMaleSlots").value.trim();
+  const femaleSlots = $("setFemaleSlots").value.trim();
+  const enforceGenderTiming = $("setEnforceTiming").checked;
+
+  try {
+    await api("/api/settings", {
+      method: "PATCH",
+      body: JSON.stringify({
+        gymName,
+        maxCapacity,
+        ...(newPin ? { newPin } : {}),
+        firebaseApiKey,
+        firebaseAuthDomain,
+        firebaseProjectId,
+        adminEmails,
+        maleSlots,
+        femaleSlots,
+        enforceGenderTiming,
+      }),
+    });
+    if (newPin) {
+      setAdminPin(newPin);
+      $("setNewPin").value = "";
+    }
+    msg.className = "success-text";
+    msg.textContent = "Settings saved.";
+    refresh();
+  } catch (err) {
+    msg.className = "error-text";
+    msg.textContent = err.message;
+  }
+});
+
+renderAdminView();

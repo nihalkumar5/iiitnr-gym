@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#fbf8f4" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <title>IIIT-NR Gym — History</title>
+  <link rel="stylesheet" href="/styles.css?v=21" />
+  <script type="module" src="/history.js?v=21"></script>
+</head>
+<body data-page="history">
+  <div class="app-shell">
+    <aside class="sidebar no-print">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></div>
+        <div>
+          <h1 id="sidebarGymName">IIIT-NR Gym</h1>
+          <p class="subtitle">Entry &amp; exit</p>
+        </div>
+      </div>
+
+      <div class="nav-label">Menu</div>
+      <nav id="sidebarNav" class="nav-list" aria-label="Main"></nav>
+
+      <div class="sidebar-footer">
+        <div class="occupancy-widget">
+          <div class="occupancy-widget-top">
+            <span>Inside now</span>
+            <span class="pulse-dot"></span>
+          </div>
+          <div class="occupancy-widget-val">
+            <span id="sidebarInside">0</span>
+            <small id="sidebarCap">/ 40</small>
+          </div>
+          <div class="progress-track">
+            <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <nav id="mobileNav" class="mobile-nav no-print" aria-label="Main"></nav>
+
+      <header class="page-header no-print">
+        <div>
+          <div class="eyebrow">Records</div>
+          <h2>History</h2>
+          <p>Every check-in and check-out, with time spent.</p>
+        </div>
+        <div class="header-actions"><button id="exportCsvBtn" class="btn btn-primary btn-sm"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Export CSV</span></button><div id="authUserPill" class="account hidden">
+          <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
+            <span id="accountAvatar" class="account-avatar">U</span>
+          </button>
+          <div id="accountMenu" class="account-menu" role="menu">
+            <div class="account-menu-head">
+              <span id="accountAvatarLg" class="account-avatar lg">U</span>
+              <div class="account-who"><strong id="accountName">Member</strong><span id="authUserEmail"></span></div>
+            </div>
+            <a href="/?view=pass" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h3v3"/></svg><span>My pass</span></a>
+            <a href="/progress" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Progress</span></a>
+            <a href="/profile" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profile and ID card</span></a>
+            <button type="button" id="logoutBtn" role="menuitem" class="danger"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg><span>Sign out</span></button>
+          </div>
+        </div></div>
+      </header>
+
+      <main class="container">
+        <div id="historyRestrictedBox" class="card admin-lock center hidden">
+          <div class="lock-icon"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <h2>Admins only</h2>
+          <p class="muted-note mt-8">Full visit history and CSV export are limited to admins.</p>
+          <div class="btn-group mt-24" style="justify-content:center;">
+            <a href="/admin" class="btn btn-primary btn-sm">Staff sign-in</a>
+            <a href="/" class="btn btn-ghost btn-sm">Back to my pass</a>
+          </div>
+        </div>
+
+        <div id="historyContent" class="card flush hidden">
+          <div class="card-head wrap">
+            <div class="pill-tabs" id="historyFilterTabs">
+              <button class="pill-tab active" data-status="all">All</button>
+              <button class="pill-tab" data-status="inside">Inside</button>
+              <button class="pill-tab" data-status="completed">Completed</button>
+            </div>
+            <div class="filter-bar">
+              <div class="search-wrap sm">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input type="text" id="historySearch" class="search-pill" placeholder="Search name or roll" />
+              </div>
+              <input type="date" id="historyDate" aria-label="Filter by date" />
+              <button id="clearHistoryFiltersBtn" class="btn btn-ghost btn-sm">Clear</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Member</th>
+                  <th>Branch</th>
+                  <th>In</th>
+                  <th>Out</th>
+                  <th>Duration</th>
+                  <th>Method</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody">
+                <tr><td colspan="7" class="empty-cell">Loading&hellip;</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

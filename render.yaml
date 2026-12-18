@@ -1,0 +1,34 @@
+# Render Blueprint: one Node web service with a persistent disk for the SQLite DB.
+services:
+  - type: web
+    name: iiitnr-gym
+    runtime: node
+    plan: starter            # a persistent disk needs a paid instance
+    buildCommand: npm install
+    startCommand: node server.mjs
+    healthCheckPath: /api/status
+    disk:
+      name: gym-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22.22.0"     # node:sqlite needs Node 22.5+
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /var/data
+      - key: ALLOWED_EMAIL_DOMAIN
+        value: iiitnr.edu.in
+      - key: SESSION_SECRET
+        generateValue: true  # random, kept stable across deploys
+      - key: ADMIN_PIN
+        sync: false          # you type this in the Render dashboard
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: FIREBASE_API_KEY
+        sync: false
+      - key: FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false

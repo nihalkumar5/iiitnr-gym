@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#fbf8f4" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <title>IIIT-NR Gym</title>
+  <link rel="stylesheet" href="/styles.css?v=21" />
+  <script src="/vendor/qrcode.min.js" defer></script>
+  <script type="module" src="/student.js?v=21"></script>
+</head>
+<body data-page="home">
+  <div class="app-shell">
+    <aside class="sidebar no-print">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></div>
+        <div>
+          <h1 id="sidebarGymName">IIIT-NR Gym</h1>
+          <p class="subtitle">Entry &amp; exit</p>
+        </div>
+      </div>
+
+      <div class="nav-label">Menu</div>
+      <nav id="sidebarNav" class="nav-list" aria-label="Main"></nav>
+
+      <div class="sidebar-footer">
+        <div class="occupancy-widget">
+          <div class="occupancy-widget-top">
+            <span>Inside now</span>
+            <span class="pulse-dot"></span>
+          </div>
+          <div class="occupancy-widget-val">
+            <span id="sidebarInside">0</span>
+            <small id="sidebarCap">/ 40</small>
+          </div>
+          <div class="progress-track">
+            <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <nav id="mobileNav" class="mobile-nav no-print" aria-label="Main"></nav>
+
+      <header class="page-header no-print">
+        <div>
+          <div class="eyebrow"><span id="homeDate">Today</span></div>
+          <h2><span id="homeTitle">Welcome</span></h2>
+          <p><span id="homeSub">Sign in to get your gym pass.</span></p>
+        </div>
+        <div class="header-actions"><div id="authUserPill" class="account hidden">
+          <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
+            <span id="accountAvatar" class="account-avatar">U</span>
+          </button>
+          <div id="accountMenu" class="account-menu" role="menu">
+            <div class="account-menu-head">
+              <span id="accountAvatarLg" class="account-avatar lg">U</span>
+              <div class="account-who"><strong id="accountName">Member</strong><span id="authUserEmail"></span></div>
+            </div>
+            <a href="/?view=pass" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h3v3"/></svg><span>My pass</span></a>
+            <a href="/progress" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Progress</span></a>
+            <a href="/profile" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profile and ID card</span></a>
+            <button type="button" id="logoutBtn" role="menuitem" class="danger"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg><span>Sign out</span></button>
+          </div>
+        </div></div>
+      </header>
+
+      <main class="container">
+        <div class="home">
+          <!-- Sign in -->
+          <div id="loginFlowCard" class="login-hero-card no-print">
+            <div class="login-hero-top">
+              <div class="brand-icon" aria-hidden="true"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></div>
+              <h2>Your gym pass, one tap away.</h2>
+              <p>Sign in with your college Google account. Your QR pass is created instantly.</p>
+            </div>
+            <div class="login-hero-body">
+              <button id="googleLoginBtn" type="button" class="btn btn-google">
+                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                  <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/>
+                  <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+                  <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+                  <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/>
+                </svg>
+                <span id="googleLoginBtnText">Continue with Google</span>
+              </button>
+              <div id="authErrorBanner" class="scan-feedback error hidden"></div>
+              <div id="authSetupHint" class="setup-hint hidden">
+                Google sign-in isn&rsquo;t set up yet. An admin can add it in <a href="/admin">Settings</a>.
+              </div>
+
+              <div class="or-row">or find your pass</div>
+              <form id="lookupPassForm" class="inline-form">
+                <div class="search-wrap">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input type="text" id="lookupRollInput" class="search-pill" placeholder="Roll number" autocomplete="off" autocapitalize="characters" spellcheck="false" required />
+                </div>
+                <button type="submit" class="btn btn-dark">View</button>
+              </form>
+              <div id="lookupError" class="error-text hidden"></div>
+            </div>
+          </div>
+
+
+          <section id="homeStatus" class="status-card no-print">
+            <div class="status-top">
+              <span id="hsDot" class="status-dot"></span>
+              <div class="status-head">
+                <strong id="hsTitle">Checking the gym&hellip;</strong>
+                <span id="hsSub"></span>
+              </div>
+            </div>
+            <div class="status-occ">
+              <div class="status-occ-row">
+                <span><strong id="hsInside" class="mono">0</strong> <span id="hsCap">of 40 inside</span></span>
+                <span id="hsCrowd" class="status-crowd">Quiet</span>
+              </div>
+              <div class="progress-track"><div id="hsBar" class="progress-fill" style="width:0%"></div></div>
+            </div>
+            <div id="hsYours" class="status-yours hidden">
+              <div>
+                <span class="status-k">Your hours</span>
+                <div id="hsYourSlots" class="status-slots"></div>
+              </div>
+              <span id="hsYourNote" class="status-note"></span>
+            </div>
+          </section>
+
+          <button type="button" id="showPassBtn" class="pass-cta no-print hidden">
+            <svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h3v3"/></svg><span>Show my pass</span>
+          </button>
+
+          <a href="/progress" id="weekSummary" class="week-card no-print hidden">
+            <div class="week-card-top">
+              <span class="week-card-icon"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.5 3 3 4.6 4.4 6.6A6.5 6.5 0 1 1 6 12.2c0-1.6.6-3 1.5-4 .2 1.5 1 2.6 2.2 3.2C9.6 8 10.4 5 12 3z"/></svg></span>
+              <div>
+                <p id="weekSummaryText"><strong>0</strong> of 3 days this week</p>
+                <span id="weekSummaryStreak" class="week-card-sub">Start a streak today</span>
+              </div>
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </div>
+            <div id="weekSummaryDots" class="wk-dots"></div>
+          </a>
+
+
+          <div id="guestHours" class="no-print">
+            <div class="section-title">
+              <h3>Gym hours</h3>
+              <span class="muted-note">Today</span>
+            </div>
+            <div id="scheduleGrid" class="schedule-grid"></div>
+          </div>
+        </div>
+
+        <!-- Pass opens in a sheet, not on the home screen -->
+        <div id="passSheet" class="sheet" aria-hidden="true">
+          <div class="sheet-backdrop no-print" data-close></div>
+          <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Your gym pass">
+            <div class="sheet-bar no-print">
+              <span class="sheet-grab"></span>
+              <button type="button" class="sheet-close" data-close aria-label="Close"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+            </div>
+            <div id="gymPassCard" class="gym-pass-hero hidden">
+              <div id="passHeaderStrip" class="pass-header-strip">
+                <div class="pass-brand">
+                  <div class="brand-icon" aria-hidden="true"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></div>
+                  <span class="pass-org" id="passGymName">IIIT-NR GYM PASS</span>
+                </div>
+                <span id="passStatusBadge" class="badge badge-green">ACTIVE</span>
+              </div>
+
+              <div class="pass-inner-body">
+                <div class="pass-dashed-box">
+                  <div class="pass-holder-label">Member</div>
+                  <h3 class="pass-name" id="passStudentName">-</h3>
+                  <p class="pass-roll" id="passStudentMeta">-</p>
+                  <div class="pass-qr-wrap">
+                    <div id="passQrBox"></div>
+                    <span class="scan-pill"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg> Show at the gate</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pass-perf no-print"></div>
+              <div class="pass-actions no-print">
+                <button id="downloadPassBtn" class="btn btn-dark"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Save QR</span></button>
+                <button id="printPassBtn" class="btn btn-outline-light"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg><span>Print</span></button>
+              </div>
+              <a href="/profile" id="editProfileLink" class="pass-footer-link no-print hidden">
+                <span>Edit profile details</span><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+              </a>
+            </div>
+            <p class="sheet-hint no-print">Turn your screen brightness up for a quicker scan.</p>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
