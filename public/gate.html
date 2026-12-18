@@ -99,18 +99,20 @@
 
               <div id="scannerOverlay" class="scanner-placeholder">
                 <div class="scanner-empty-icon"><svg class="ico ico-lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></div>
-                <strong class="stage-title">Ready to scan</strong>
-                <small id="scannerOverlayMsg">Start the camera and hold a member&rsquo;s pass inside the frame.</small>
+                <div class="stage-copy">
+                  <strong class="stage-title">Ready to scan</strong>
+                  <small id="scannerOverlayMsg">Hold a member&rsquo;s pass inside the frame</small>
+                </div>
               </div>
               <div class="scanner-frame" aria-hidden="true"><i></i><i></i><i></i><i></i><div id="scanLaser" class="scan-laser hidden"></div></div>
 
               <div class="stage-bottom">
+                <button id="switchCameraBtn" type="button" class="stage-btn hidden" title="Switch camera"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/></svg><span>Flip</span></button>
+                <button id="toggleCameraBtn" type="button" class="stage-cta"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7.5 6.5H5A2 2 0 0 0 3 8.5v9A2 2 0 0 0 5 19.5h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2.5z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Start camera</span></button>
                 <label class="stage-btn" title="Scan a photo of a pass">
                   <svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="1.75"/><path d="m21 15-4.5-4.5L5 21"/></svg><span>Photo</span>
                   <input type="file" id="qrFileInput" accept="image/*" capture="environment" class="hidden" />
                 </label>
-                <button id="toggleCameraBtn" type="button" class="stage-cta"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7.5 6.5H5A2 2 0 0 0 3 8.5v9A2 2 0 0 0 5 19.5h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2.5z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Start camera</span></button>
-                <button id="switchCameraBtn" type="button" class="stage-btn hidden" title="Switch camera"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/></svg><span>Flip</span></button>
                 <span id="cameraStatus" class="stage-status">Camera off</span>
               </div>
             </section>
@@ -120,8 +122,10 @@
 
           <aside class="scan-side">
             <section class="card manual-card">
-              <h3>Enter roll number</h3>
-              <p class="card-sub">No pass? Type their roll number, or use a USB scanner.</p>
+              <div class="manual-head">
+                <span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M6.5 9.5h.01M10 9.5h.01M14 9.5h.01M17.5 9.5h.01M6.5 13h.01M17.5 13h.01M9 15.5h6"/></svg></span>
+                <div><h3>No pass?</h3><p class="card-sub">Enter their roll number or use a USB scanner</p></div>
+              </div>
               <form id="manualScanForm" class="manual-form">
                 <div class="search-wrap">
                   <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M6.5 9.5h.01M10 9.5h.01M14 9.5h.01M17.5 9.5h.01M6.5 13h.01M17.5 13h.01M9 15.5h6"/></svg>
@@ -132,10 +136,11 @@
               <p class="manual-hint">Outside &rarr; checks them in. Inside &rarr; checks them out.</p>
             </section>
 
-            <section class="scan-stats">
-              <div><span>Visits today</span><strong id="todayVisitsCount">0</strong></div>
-              <a href="/live"><span>Inside now</span><strong>See list <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></strong></a>
-            </section>
+            <a href="/live" class="scan-strip">
+              <span class="ss-num" id="todayVisitsCount">0</span>
+              <span class="ss-text"><strong>visits today</strong><small>See who&rsquo;s inside</small></span>
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </a>
           </aside>
         </div>
       </main>
