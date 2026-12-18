@@ -1,6 +1,6 @@
 import { $, api, escapeHtml, initShell } from "/shared.js?v=21";
 import { runOnboarding } from "/onboarding.js?v=21";
-import { mascot, setMood, setMascotGender } from "/mascot.js?v=21";
+import { mascot, setMood } from "/mascot.js?v=21";
 
 const state = {
   authUser: null,
@@ -85,8 +85,7 @@ function renderStatus() {
   const pctNow = (snap.insideCount || 0) / (snap.maxCapacity || 40);
   const mood = dot.classList.contains("open") ? (pctNow >= 0.75 ? "curious" : "happy") : "sleepy";
   const slot = $("hsMascot");
-  const tone = setMascotGender(gender);
-  if (slot && slot.firstElementChild?.dataset.tone !== tone) slot.innerHTML = mascot(mood, { size: 58 });
+  if (slot && !slot.firstElementChild) slot.innerHTML = mascot(mood, { size: 58 });
   else setMood(slot, mood);
   $("hsTitle").textContent = title;
   $("hsSub").textContent = sub;
@@ -119,6 +118,40 @@ function renderStatus() {
     yours.classList.add("hidden");
     guestHours.classList.remove("hidden");
   }
+  renderTip({ gender, t, nowMin, busy: pct >= 75 });
+}
+
+// Rep tells the member what to do right now, based on hours, crowd and today's visit
+function renderTip({ gender, t, nowMin, busy }) {
+  const box = $("repTip");
+  if (!box) return;
+  if (!state.currentPassStudent || !gender || document.body.classList.contains("is-landing")) {
+    box.classList.add("hidden");
+    return;
+  }
+  const slots = gender === "Female" ? t.femaleSlots : t.maleSlots;
+  const next = nextOpening(slots, nowMin);
+  const when = next ? `${next.today ? "today" : "tomorrow"} at ${next.slot.startLabel}` : "";
+  let mood;
+  let line;
+  if (state.trainedToday) {
+    mood = "proud";
+    line = state.streak > 1 ? `${state.streak}-day streak! Great work today. Rest up and come back strong.` : "You trained today. That's how a streak starts!";
+  } else if (next?.now) {
+    mood = busy ? "curious" : "fired";
+    line = busy ? "It's your hours, but it's busy right now. Maybe give it 20 minutes?" : "It's your hours and the gym is quiet. Perfect time to go!";
+  } else if (t.activeSession === "Closed") {
+    mood = "sleepy";
+    line = when ? `The gym's closed. Your next session is ${when}.` : "The gym's closed right now.";
+  } else {
+    mood = "happy";
+    line = when ? `Not your slot right now. Yours starts ${when}.` : "Not your slot right now.";
+  }
+  const slot = $("repTipMascot");
+  if (!slot.firstElementChild) slot.innerHTML = mascot(mood, { size: 78 });
+  else setMood(slot, mood);
+  $("repTipText").textContent = line;
+  box.classList.remove("hidden");
 }
 
 function renderSchedule(timing) {
@@ -211,6 +244,9 @@ async function loadWeekSummary() {
       : "Start a streak today";
     $("weekSummaryDots").innerHTML = dots;
     box.classList.remove("hidden");
+    state.streak = s.currentStreak;
+    state.trainedToday = trained.has(`${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`);
+    renderStatus();
   } catch {
     box.classList.add("hidden");
   }
@@ -246,7 +282,8 @@ async function maybeOnboard(data) {
   });
 }
 
-if ($("loginMascot")) $("loginMascot").innerHTML = mascot("proud", { size: 88, label: "Rep, the gym mascot" });
+const presetRollParam = new URLSearchParams(window.location.search).get("roll");
+if ($("loginMascot")) $("loginMascot").innerHTML = mascot("excited", { size: 220, label: "Rep, the gym mascot" });
 
 initShell("home", (snap) => {
   gymName = snap.gymName;
@@ -440,6 +477,7 @@ async function loadAuth() {
         ? `${data.user.email} · Admin`
         : data.user.email;
       $("loginFlowCard").classList.add("hidden");
+      document.body.classList.remove("is-landing");
       $("editProfileLink").classList.remove("hidden");
       if (data.student) {
         showPassCard(data.student);
@@ -453,6 +491,8 @@ async function loadAuth() {
       renderHeader();
       $("authUserPill").classList.add("hidden");
       $("loginFlowCard").classList.remove("hidden");
+      // A pass opened by roll number (?roll=) keeps the normal page
+      document.body.classList.toggle("is-landing", !presetRollParam);
       $("editProfileLink").classList.add("hidden");
       const btnText = $("googleLoginBtnText");
       if (btnText) btnText.textContent = "Continue with Google";
@@ -482,7 +522,7 @@ $("logoutBtn").addEventListener("click", async () => {
   await loadAuth();
 });
 
-$("lookupPassForm").addEventListener("submit", async (e) => {
+$("lookupPassForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const errEl = $("lookupError");
   errEl.classList.add("hidden");
@@ -511,7 +551,7 @@ $("printPassBtn").addEventListener("click", () => window.print());
 const urlParams = new URLSearchParams(window.location.search);
 const presetRoll = urlParams.get("roll");
 if (presetRoll) {
-  $("lookupRollInput").value = presetRoll;
+  if ($("lookupRollInput")) $("lookupRollInput").value = presetRoll;
   api(`/api/students/pass?roll=${encodeURIComponent(presetRoll)}`)
     .then((d) => {
       showPassCard(d.student, d.isInside);

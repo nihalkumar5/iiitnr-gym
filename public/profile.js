@@ -178,7 +178,7 @@ $("downloadIdBtn").addEventListener("click", async () => {
   const SANS = '"Geist", system-ui, sans-serif';
   const MONO = '"Geist Mono", ui-monospace, monospace';
   const ACCENT = "#ffffff";
-  const BRAND_DEEP = "#e8480f";
+  const BRAND_DEEP = "#000000";
   const gender = "#ffffff";
 
   // Card body
@@ -186,9 +186,9 @@ $("downloadIdBtn").addEventListener("click", async () => {
   ctx.save();
   ctx.clip();
   const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, "#ff4f1a");
-  bg.addColorStop(0.45, "#ff6a26");
-  bg.addColorStop(1, "#ff9645");
+  bg.addColorStop(0, "#000000");
+  bg.addColorStop(0.45, "#111111");
+  bg.addColorStop(1, "#2b2b2b");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = 0.16;

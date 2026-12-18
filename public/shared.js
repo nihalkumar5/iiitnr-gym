@@ -268,6 +268,8 @@ function setupHeaderCollapse() {
       ? window.scrollY > 8
       : window.scrollY > 48;
     document.body.classList.toggle("is-scrolled", scrolled);
+    // Any scroll at all: the clear app bar turns solid so content never shows through it
+    document.body.classList.toggle("has-scroll", window.scrollY > 2);
     const mt = document.getElementById("mobileTitle");
     if (mt && mt.textContent !== title.textContent) mt.textContent = title.textContent;
   };
@@ -293,7 +295,7 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
     topBar.className = "mobile-topbar no-print";
     topBar.innerHTML = `
       <div class="mobile-brand">
-        <div class="brand-icon">${icon("dumbbell")}</div>
+        <div class="brand-icon brand-seal"><img src="/iiitnr-logo.png" alt="IIIT Naya Raipur" width="40" height="40" /></div>
         <strong id="mobileGymName">IIIT-NR Gym</strong>
       </div>
       <div class="mobile-status-group">

@@ -2,7 +2,6 @@
 // Pure SVG so it stays crisp at any size and can change mood/pose in place.
 //
 //   mascot("happy", { size: 96 })            -> html string
-//   mascot("fired", { size: 96, tone: "green" })
 //   setMood(el, "lift")                      -> swaps face + pose with a hop
 //
 // Moods (each has its own pose):
@@ -15,22 +14,10 @@ let uid = 0;
 // Unique per page load, so two copies of this module never share gradient ids.
 const PREFIX = `rep${Math.random().toString(36).slice(2, 7)}`;
 
-// Boys get a green Rep, girls an orange one. Remembered so every page matches.
-const TONE_KEY = "iiitnr_mascot_tone";
-let defaultTone = "green";
-try { defaultTone = localStorage.getItem(TONE_KEY) || "green"; } catch {}
-export const toneFor = (gender) => (gender === "Female" ? "orange" : "green");
-export function setMascotGender(gender) {
-  if (gender !== "Male" && gender !== "Female") return defaultTone;
-  defaultTone = toneFor(gender);
-  try { localStorage.setItem(TONE_KEY, defaultTone); } catch {}
-  return defaultTone;
-}
-export const currentTone = () => defaultTone;
+
 const INK = "#2b1a1c";
 
 const TONES = {
-  orange: { body: ["#ffd3b2", "#ff9d64", "#ff743e", "#df4f26"], limb: ["#ff9d64", "#e85a2a"], deep: "#9c2400", rim: "#ffb27e", stripe: "#ff5a1f" },
   green: { body: ["#c4f2d2", "#62cf8c", "#2fae6a", "#18774f"], limb: ["#62cf8c", "#1f8a58"], deep: "#0b4a30", rim: "#a8ecc0", stripe: "#2fae6a" },
 };
 
@@ -73,11 +60,7 @@ const FACES = {
 };
 export const MOODS = Object.keys(FACES);
 
-// Girls' Rep: lashes on open eyes.
-const LASHES = `<g stroke="${INK}" stroke-width="3" stroke-linecap="round">
-  <path d="M72 115 L66 110"/><path d="M75 111.5 L71 105.5"/><path d="M128 115 L134 110"/><path d="M125 111.5 L129 105.5"/></g>`;
-const OPEN_EYED = new Set(["happy", "proud", "curious", "fired", "sad"]);
-const faceFor = (mood, girl) => (FACES[mood] || FACES.happy) + (girl && OPEN_EYED.has(mood) ? LASHES : "");
+const faceFor = (mood) => FACES[mood] || FACES.happy;
 
 // ---------- poses ----------
 const arm = (d, g) => `<path d="${d}" fill="none" stroke="url(#${g})" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/>
@@ -109,28 +92,6 @@ const POSES = {
 };
 
 // Squarish, soft body like a gummy, a touch wider at the bottom.
-// Girls' Rep wears her hair up. Three styles; HAIR_DEFAULT is the one the app uses.
-export const HAIR_STYLES = ["ponytail", "buns", "bow"];
-let HAIR_DEFAULT = "ponytail";
-const PINK = "#ff5c93";
-function hairParts(style, id) {
-  const scrunchie = (x, y, r = 0) =>
-    `<g transform="translate(${x} ${y}) rotate(${r})"><ellipse rx="13" ry="6.5" fill="${PINK}"/><ellipse rx="13" ry="6.5" fill="none" stroke="#c2185b" stroke-opacity=".35" stroke-width="1.5" stroke-dasharray="3 3"/><ellipse cx="-4" cy="-2" rx="5" ry="1.8" fill="#fff" opacity=".55"/></g>`;
-  const bow = (x, y, k = 1, r = -10) =>
-    `<g transform="translate(${x} ${y}) rotate(${r}) scale(${k})"><path d="M0 0 C-10 -16 -26 -14 -24 0 C-26 14 -10 16 0 0Z" fill="${PINK}"/><path d="M0 0 C10 -16 26 -14 24 0 C26 14 10 16 0 0Z" fill="${PINK}"/>
-      <path d="M-3 2 L-10 18 L-4 16 L0 22 L2 4Z M3 2 L10 18 L4 16 L0 22Z" fill="#e0407a"/><path d="M-6 -5 C-10 -10 -18 -9 -19 -4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".55"/><circle r="5.5" fill="#e0407a"/></g>`;
-  if (style === "buns") return {
-    back: `<circle cx="64" cy="38" r="19" fill="url(#${id}hr)"/><circle cx="136" cy="38" r="19" fill="url(#${id}hr)"/>
-      <ellipse cx="58" cy="30" rx="6" ry="3" fill="#fff" opacity=".22"/><ellipse cx="130" cy="30" rx="6" ry="3" fill="#fff" opacity=".22"/>`,
-    front: scrunchie(70, 50, -28) + scrunchie(130, 50, 28),
-  };
-  if (style === "bow") return { back: "", front: bow(130, 40, 1.15, 14) };
-  return {
-    back: `<path d="M94 42 C90 12 122 -2 150 10 C176 22 182 58 168 92 C166 74 158 54 144 44 C130 34 112 34 102 44Z" fill="url(#${id}hr)"/>
-      <path d="M120 10 C142 8 162 20 168 44" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".22"/>`,
-    front: scrunchie(100, 38, 0),
-  };
-}
 const BODY = "M100 34C148 34 160 46 162 88L165 132C166 166 148 174 100 174C52 174 34 166 35 132L38 88C40 46 52 34 100 34Z";
 
 function poseHtml(mood, g) {
@@ -138,16 +99,14 @@ function poseHtml(mood, g) {
 }
 
 export function mascot(mood = "happy", opts = {}) {
-  const { size = 96, className = "", label = "", tone = defaultTone } = opts;
+  const { size = 96, className = "", label = "" } = opts;
   const id = `${PREFIX}${++uid}`;
-  const t = TONES[tone] || TONES.green;
+  const t = TONES.green;
   const g = `${id}l`;
   const pose = poseHtml(mood, g);
-  const girl = tone === "orange";
   const B = BODY;
-  const hair = girl ? hairParts(opts.hair || HAIR_DEFAULT, id) : { back: "", front: "" };
   const a11y = label ? `role="img" aria-label="${label}"` : `aria-hidden="true"`;
-  return `<span class="mascot mood-${mood} ${className}" data-mood="${mood}" data-tone="${tone}" data-girl="${girl ? 1 : 0}" data-limb="${g}" style="--m-size:${size}px" ${a11y}>
+  return `<span class="mascot mood-${mood} ${className}" data-mood="${mood}" data-limb="${g}" style="--m-size:${size}px" ${a11y}>
   <svg viewBox="0 0 200 210" class="mascot-svg">
     <defs>
       <radialGradient id="${id}b" cx="34%" cy="26%" r="82%">
@@ -164,7 +123,7 @@ export function mascot(mood = "happy", opts = {}) {
         <stop offset="0" stop-color="${t.limb[0]}"/><stop offset="1" stop-color="${t.limb[1]}"/>
       </linearGradient>
       <linearGradient id="${id}h" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="${girl ? "#ffe9f0" : "#ffffff"}"/><stop offset="1" stop-color="${girl ? "#ffc4d7" : "#e9e4ee"}"/>
+        <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9e4ee"/>
       </linearGradient>
       <linearGradient id="${id}hr" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stop-color="#6b3b2c"/><stop offset="1" stop-color="#2f1912"/>
@@ -178,15 +137,14 @@ export function mascot(mood = "happy", opts = {}) {
       </radialGradient>
       <clipPath id="${id}c"><path d="${B}"/></clipPath>
     </defs>
-    <g class="mascot-shadow"><ellipse cx="100" cy="198" rx="66" ry="8" fill="#2b1a1c" opacity=".14" filter="url(#${id}s)"/>
-      <ellipse cx="78" cy="194" rx="18" ry="3.5" fill="#2b1a1c" opacity=".28" filter="url(#${id}t)"/><ellipse cx="122" cy="194" rx="18" ry="3.5" fill="#2b1a1c" opacity=".28" filter="url(#${id}t)"/></g>
+    <g class="mascot-shadow"><ellipse cx="100" cy="194" rx="58" ry="6.5" fill="#2b1a1c" opacity=".13" filter="url(#${id}s)"/>
+      <ellipse cx="78" cy="193.5" rx="15" ry="3" fill="#2b1a1c" opacity=".32" filter="url(#${id}t)"/><ellipse cx="122" cy="193.5" rx="15" ry="3" fill="#2b1a1c" opacity=".32" filter="url(#${id}t)"/></g>
     <g class="mascot-body">
       <ellipse cx="78" cy="181" rx="17.5" ry="13.5" fill="url(#${id}lg)"/>
       <ellipse cx="122" cy="181" rx="17.5" ry="13.5" fill="url(#${id}lg)"/>
       <ellipse cx="72" cy="176" rx="6" ry="3" fill="#fff" opacity=".3" filter="url(#${id}t)"/><ellipse cx="116" cy="176" rx="6" ry="3" fill="#fff" opacity=".3" filter="url(#${id}t)"/>
-      <ellipse cx="100" cy="173" rx="56" ry="7" fill="${t.deep}" opacity=".45" filter="url(#${id}t)"/>
+      <ellipse cx="100" cy="171" rx="44" ry="5" fill="${t.deep}" opacity=".22" filter="url(#${id}t)"/>
       <g class="mascot-back">${pose.back || ""}</g>
-      ${hair.back}
       <path d="${B}" fill="url(#${id}b)"/>
       <path d="${B}" fill="url(#${id}d)"/>
       <path d="${B}" fill="url(#${id}r)"/>
@@ -194,20 +152,18 @@ export function mascot(mood = "happy", opts = {}) {
         <path d="M20 56 Q100 70 180 56 L180 84 Q100 98 20 84Z" fill="url(#${id}h)"/>
         <path d="M20 84 Q100 98 180 84 L180 90 Q100 104 20 90Z" fill="${t.deep}" opacity=".22" filter="url(#${id}t)"/>
         <path d="M20 59 Q100 73 180 59" fill="none" stroke="#fff" stroke-width="2.5" opacity=".9"/>
-        <path d="M52 64 L60 64 L53 88 L45 88Z M64 65 L72 65 L65 89 L57 89Z" fill="${girl ? PINK : t.stripe}"/>
-        <text x="110" y="85" text-anchor="middle" font-family="Geist, system-ui, sans-serif" font-weight="800" font-size="17" letter-spacing=".6" fill="${girl ? "#7a1f45" : INK}">IIITNR</text>
+        <path d="M52 64 L60 64 L53 88 L45 88Z M64 65 L72 65 L65 89 L57 89Z" fill="${t.stripe}"/>
+        <text x="110" y="85" text-anchor="middle" font-family="Geist, system-ui, sans-serif" font-weight="800" font-size="17" letter-spacing=".6" fill="${INK}">IIITNR</text>
         <path d="${B}" fill="none" stroke="${t.deep}" stroke-opacity=".42" stroke-width="18" filter="url(#${id}ao)"/>
         <ellipse cx="100" cy="176" rx="54" ry="12" fill="${t.rim}" opacity=".55" filter="url(#${id}g)"/>
         <ellipse cx="150" cy="120" rx="8" ry="34" fill="${t.rim}" opacity=".35" filter="url(#${id}g)"/>
       </g>
-      ${hair.front}
       <ellipse cx="72" cy="48" rx="30" ry="11" transform="rotate(-12 72 48)" fill="#fff" opacity=".32" filter="url(#${id}g)"/>
       <ellipse cx="60" cy="44" rx="9" ry="3.2" transform="rotate(-18 60 44)" fill="#fff" opacity=".8" filter="url(#${id}t)"/>
       <ellipse cx="52" cy="104" rx="4" ry="14" fill="#fff" opacity=".18" filter="url(#${id}t)"/>
-      <ellipse cx="58" cy="128" rx="11" ry="6" fill="#ff4f6d" opacity="${girl ? .5 : .3}" filter="url(#${id}g)"/>
-      <ellipse cx="142" cy="128" rx="11" ry="6" fill="#ff4f6d" opacity="${girl ? .5 : .3}" filter="url(#${id}g)"/>
-      <path d="M128 162 L136 148 L144 162 M133 162 L138 154" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" opacity=".85"/>
-      <g transform="translate(100 125) scale(1.04) translate(-100 -134)"><g class="mascot-face">${faceFor(mood, girl)}</g></g>
+      <ellipse cx="58" cy="128" rx="11" ry="6" fill="#ff4f6d" opacity=".3" filter="url(#${id}g)"/>
+      <ellipse cx="142" cy="128" rx="11" ry="6" fill="#ff4f6d" opacity=".3" filter="url(#${id}g)"/>
+      <g transform="translate(100 125) scale(1.04) translate(-100 -134)"><g class="mascot-face">${faceFor(mood)}</g></g>
       <g class="mascot-front">${pose.front || ""}</g>
     </g>
     <g class="mascot-z" fill="#9a8fa8" font-family="Geist, system-ui, sans-serif" font-weight="800">
@@ -226,7 +182,7 @@ export function setMood(el, mood) {
   wrap.classList.add(`mood-${mood}`);
   wrap.dataset.mood = mood;
   const pose = poseHtml(mood, wrap.dataset.limb);
-  wrap.querySelector(".mascot-face").innerHTML = faceFor(mood, wrap.dataset.girl === "1");
+  wrap.querySelector(".mascot-face").innerHTML = faceFor(mood);
   wrap.querySelector(".mascot-back").innerHTML = pose.back || "";
   wrap.querySelector(".mascot-front").innerHTML = pose.front || "";
   hop(wrap);
@@ -238,4 +194,10 @@ export function hop(el) {
   wrap.classList.remove("is-hop");
   void wrap.offsetWidth;
   wrap.classList.add("is-hop");
+}
+
+// A flat, two-tone cloud (white with a soft peach layer behind) as a
+// self-contained SVG, so it renders anywhere.
+export function cloud(className = "") {
+  return `<svg class="cloud ${className}" viewBox="-20 -14 280 134" aria-hidden="true"><g fill="#fff0b3" transform="translate(-14 -10)"><circle cx="70" cy="74" r="40"/><circle cx="118" cy="52" r="48"/><circle cx="170" cy="60" r="42"/><circle cx="212" cy="82" r="30"/><rect x="34" y="72" width="204" height="46" rx="23"/></g><g fill="#ffffff"><circle cx="70" cy="74" r="40"/><circle cx="118" cy="52" r="48"/><circle cx="170" cy="60" r="42"/><circle cx="212" cy="82" r="30"/><rect x="34" y="72" width="204" height="46" rx="23"/></g></svg>`;
 }

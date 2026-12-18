@@ -1,26 +1,42 @@
-// First-login onboarding: a full-screen, one-question-per-screen flow.
+// First-login onboarding: Rep, the mascot, asks one question at a time in a
+// speech bubble, types it out, then reacts to each answer.
 import { api, escapeHtml, icon } from "/shared.js?v=21";
-import { mascot, setMood, hop, setMascotGender } from "/mascot.js?v=21";
-
-const STEP_MOOD = { name: "happy", roll: "curious", branch: "happy", hours: "curious", goal: "fired", experience: "curious", target: "happy", phone: "happy" };
-const targetMood = (n) => (n <= 2 ? "sleepy" : n <= 4 ? "happy" : n <= 5 ? "fired" : n <= 6 ? "excited" : "lift");
+import { mascot, setMood, hop, cloud } from "/mascot.js?v=21";
 
 const GOALS = [
-  { value: "muscle", title: "Build muscle", sub: "Size and shape" },
-  { value: "fat-loss", title: "Lose fat", sub: "Lean out, feel lighter" },
-  { value: "strength", title: "Get stronger", sub: "Lift heavier" },
-  { value: "fitness", title: "Get fit", sub: "Stamina and health" },
-  { value: "active", title: "Stay active", sub: "Keep a routine going" },
+  { value: "muscle", title: "Build muscle", sub: "Size and shape", mood: "fired", say: "Let's build some muscle!" },
+  { value: "fat-loss", title: "Lose fat", sub: "Lean out, feel lighter", mood: "excited", say: "Lean and light. We'll get there." },
+  { value: "strength", title: "Get stronger", sub: "Lift heavier", mood: "lift", say: "Heavier every week. Love it." },
+  { value: "fitness", title: "Get fit", sub: "Stamina and health", mood: "happy", say: "Stamina and health. Great pick." },
+  { value: "active", title: "Stay active", sub: "Keep a routine going", mood: "proud", say: "Showing up is half the work." },
 ];
 
 const EXPERIENCE = [
-  { value: "beginner", title: "Just starting", sub: "New, or under 6 months" },
-  { value: "intermediate", title: "Some experience", sub: "6 months to 2 years" },
-  { value: "advanced", title: "Experienced", sub: "More than 2 years" },
+  { value: "beginner", title: "Just starting", sub: "New, or under 6 months", mood: "happy", say: "Everyone starts somewhere. I've got you." },
+  { value: "intermediate", title: "Some experience", sub: "6 months to 2 years", mood: "proud", say: "Nice, you know the drill." },
+  { value: "advanced", title: "Experienced", sub: "More than 2 years", mood: "fired", say: "A veteran! Show them how it's done." },
 ];
 
 const BRANCHES = ["CSE", "ECE", "DSAI"];
 const ROLL_RE = /^\d{5}[A-Z]{2,}\d{2,}$/;
+const REDUCED = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+const targetMood = (n) => (n <= 2 ? "sleepy" : n <= 4 ? "happy" : n <= 5 ? "fired" : n <= 6 ? "excited" : "lift");
+const targetLine = (n) =>
+  n <= 2
+    ? "A gentle start. You can raise it later."
+    : n <= 4
+    ? "That's a solid routine."
+    : n <= 5
+    ? "Serious commitment!"
+    : n <= 6
+    ? "Beast mode."
+    : "Every single day? Respect.";
+
+// The same sky as the sign-in screen, for the welcome hero
+const SKY_DECO = `<div class="landing-deco"> <span class="sun"></span> <svg class="puff p1" viewBox="0 0 260 120"><g fill="#fff"><circle cx="70" cy="74" r="40"/><circle cx="118" cy="52" r="48"/><circle cx="170" cy="60" r="42"/><circle cx="212" cy="82" r="30"/><rect x="34" y="72" width="204" height="46" rx="23"/></g></svg> <svg class="puff p2" viewBox="0 0 260 120"><g fill="#fff"><circle cx="70" cy="74" r="40"/><circle cx="118" cy="52" r="48"/><circle cx="170" cy="60" r="42"/><circle cx="212" cy="82" r="30"/><rect x="34" y="72" width="204" height="46" rx="23"/></g></svg> <svg class="float f-db" viewBox="0 0 64 32"><g fill="#ffb48d"><rect x="2" y="4" width="10" height="24" rx="4"/><rect x="12" y="8" width="7" height="16" rx="3"/><rect x="45" y="8" width="7" height="16" rx="3"/><rect x="52" y="4" width="10" height="24" rx="4"/><rect x="18" y="13" width="28" height="6" rx="3"/></g></svg> <svg class="float f-kb" viewBox="0 0 40 44"><g fill="#ffbf9e"><path d="M10 16 Q20 -2 30 16" fill="none" stroke="#ffbf9e" stroke-width="6" stroke-linecap="round"/><ellipse cx="20" cy="28" rx="17" ry="15"/></g></svg> <svg class="float f-bt" viewBox="0 0 24 48"><g fill="#ffc4a6"><rect x="8" y="0" width="8" height="6" rx="2"/><rect x="3" y="7" width="18" height="40" rx="7"/></g><rect x="3" y="20" width="18" height="10" fill="#ffd9c6"/></svg> <svg class="float f-s1" viewBox="0 0 24 24"><path d="M12 0 C13 8 16 11 24 12 C16 13 13 16 12 24 C11 16 8 13 0 12 C8 11 11 8 12 0Z" fill="#ffa57a"/></svg> <svg class="float f-s2" viewBox="0 0 24 24"><path d="M12 0 C13 8 16 11 24 12 C16 13 13 16 12 24 C11 16 8 13 0 12 C8 11 11 8 12 0Z" fill="#ffb995"/></svg> <svg class="float f-s3" viewBox="0 0 24 24"><path d="M12 0 C13 8 16 11 24 12 C16 13 13 16 12 24 C11 16 8 13 0 12 C8 11 11 8 12 0Z" fill="#ffc8ab"/></svg> </div>`;
+const BANK_BACK = `<svg class="cloud-bank back" viewBox="0 0 420 160" preserveAspectRatio="none" aria-hidden="true"><g class="cb-fill"><circle cx="20" cy="104" r="58"/><circle cx="104" cy="74" r="60"/><circle cx="196" cy="62" r="56"/><circle cx="288" cy="76" r="62"/><circle cx="388" cy="96" r="64"/><rect x="0" y="100" width="420" height="60"/></g></svg>`;
+const BANK_FRONT = `<svg class="cloud-bank front" viewBox="0 0 420 160" preserveAspectRatio="none" aria-hidden="true"><g fill="#ffffff"><circle cx="-6" cy="122" r="56"/><circle cx="74" cy="114" r="50"/><circle cx="146" cy="128" r="46"/><circle cx="226" cy="118" r="54"/><circle cx="306" cy="126" r="48"/><circle cx="398" cy="112" r="60"/><rect x="0" y="126" width="420" height="34"/></g></svg>`;
 
 function firstName(name) {
   return String(name || "").trim().split(/\s+/)[0] || "there";
@@ -40,26 +56,25 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
 
   const maleSlots = timing?.maleSlots?.join("  ·  ") || "Set by admin";
   const femaleSlots = timing?.femaleSlots?.join("  ·  ") || "Set by admin";
+  const hi = () => escapeHtml(firstName(answers.name));
 
-  // Each step: render() -> html, valid() -> bool, optional autoAdvance for single choice
+  // Each step: say() -> what Rep asks, mood, render() -> answer UI, valid(),
+  // auto: advance on pick, react(value) -> [mood, line] after a pick
   const steps = [
     {
       key: "welcome",
       chrome: false,
       cta: "Let's go",
-      render: () => `
-        <div class="ob-welcome">
-          <div class="ob-mascot">${mascot("excited", { size: 150, label: "Rep, the gym mascot" })}</div>
-          <p class="ob-kicker ob-in">${escapeHtml(gymName || "IIIT-NR Gym")}</p>
-          <h1 class="ob-title ob-in">Hey ${escapeHtml(firstName(answers.name))},<br/>welcome in.</h1>
-          <p class="ob-sub ob-in">A few quick questions to set up your pass and track your training. It takes about 30 seconds.</p>
-        </div>`,
+      mood: "excited",
+      say: () => `Hey ${hi()}! I'm Rep.`,
+      hint: () => `Your gym buddy at ${escapeHtml(gymName || "IIIT-NR Gym")}. Let's set you up in about 30 seconds.`,
       valid: () => true,
     },
     {
       key: "name",
-      q: "What should we call you?",
-      hint: "This name goes on your pass and ID card.",
+      mood: "happy",
+      say: () => "First things first. What should I call you?",
+      hint: () => "This name goes on your pass and ID card.",
       render: () => `<input class="ob-input ob-in" id="obName" type="text" autocomplete="name" placeholder="Full name" value="${escapeHtml(answers.name)}" />`,
       bind: (root) => {
         const el = root.querySelector("#obName");
@@ -70,8 +85,9 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     },
     {
       key: "roll",
-      q: "Your roll number?",
-      hint: "It's on your college ID, like 24100BTCSE042.",
+      mood: "curious",
+      say: () => `Nice to meet you, ${hi()}! What's your roll number?`,
+      hint: () => "It's on your college ID, like 24100BTCSE042.",
       render: () => `<input class="ob-input ob-mono ob-in" id="obRoll" type="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="24100BTCSE042" value="${escapeHtml(answers.roll_no)}" />`,
       bind: (root) => {
         const el = root.querySelector("#obRoll");
@@ -88,7 +104,8 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     },
     {
       key: "branch",
-      q: "Which branch are you in?",
+      mood: "happy",
+      say: () => "Which branch are you in?",
       auto: true,
       render: () => `
         <div class="ob-grid-3">
@@ -98,12 +115,14 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
             </button>`).join("")}
         </div>
         <button type="button" class="ob-link ob-in" style="--i:3" data-field="branch" data-value="Other">Something else</button>`,
+      react: (v) => (v === "Other" ? ["happy", "Cool, noted."] : ["excited", `${v}! Nice.`]),
       valid: () => Boolean(answers.branch),
     },
     {
       key: "hours",
-      q: "Which gym hours are yours?",
-      hint: "Men and women have separate time slots.",
+      mood: "curious",
+      say: () => "Which gym hours are yours?",
+      hint: () => "Men and women have separate time slots.",
       auto: true,
       render: () => `
         <div class="ob-stack">
@@ -118,12 +137,14 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
             <span class="ob-check">${icon("check")}</span>
           </button>
         </div>`,
+      react: (v) => ["proud", `Got it. I'll only show you the ${v.toLowerCase()} hours.`],
       valid: () => Boolean(answers.gender),
     },
     {
       key: "goal",
-      q: "What's your main goal?",
-      hint: "Pick the one that matters most right now.",
+      mood: "fired",
+      say: () => "What are we training for?",
+      hint: () => "Pick the one that matters most right now.",
       auto: true,
       render: () => `
         <div class="ob-stack">
@@ -133,11 +154,16 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
               <span class="ob-check">${icon("check")}</span>
             </button>`).join("")}
         </div>`,
+      react: (v) => {
+        const g = GOALS.find((x) => x.value === v);
+        return [g.mood, g.say];
+      },
       valid: () => Boolean(answers.goal),
     },
     {
       key: "experience",
-      q: "How long have you been training?",
+      mood: "curious",
+      say: () => "How long have you been training?",
       auto: true,
       render: () => `
         <div class="ob-stack">
@@ -148,12 +174,17 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
               <span class="ob-check">${icon("check")}</span>
             </button>`).join("")}
         </div>`,
+      react: (v) => {
+        const g = EXPERIENCE.find((x) => x.value === v);
+        return [g.mood, g.say];
+      },
       valid: () => Boolean(answers.experience),
     },
     {
       key: "target",
-      q: "How many days a week will you train?",
-      hint: "We'll track your streak and week against this.",
+      mood: () => targetMood(answers.weekly_target),
+      say: () => "How many days a week can you show up?",
+      hint: () => targetLine(answers.weekly_target),
       render: () => `
         <div class="ob-target ob-in">
           <button type="button" class="ob-step" data-delta="-1" aria-label="Fewer days">&minus;</button>
@@ -164,12 +195,16 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
           ${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<span>${d}</span>`).join("")}
         </div>`,
       bind: (root) => {
-        const paint = () => {
+        const paint = (live) => {
           root.querySelector("#obTarget").textContent = answers.weekly_target;
           root.querySelectorAll("#obWeek span").forEach((el, i) => {
             el.classList.toggle("on", i < answers.weekly_target);
           });
-          setMood(root.querySelector(".ob-mascot"), targetMood(answers.weekly_target));
+          if (live) {
+            setMood(root.querySelector(".ob-mascot"), targetMood(answers.weekly_target));
+            const hint = root.querySelector(".ob-hint");
+            if (hint) hint.textContent = targetLine(answers.weekly_target);
+          }
         };
         root.querySelectorAll(".ob-step").forEach((b) =>
           b.addEventListener("click", () => {
@@ -178,17 +213,18 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
             num.classList.remove("bump");
             void num.offsetWidth;
             num.classList.add("bump");
-            paint();
+            paint(true);
           })
         );
-        paint();
+        paint(false);
       },
       valid: () => true,
     },
     {
       key: "phone",
-      q: "Phone number?",
-      hint: "Optional. Only staff can see it.",
+      mood: "happy",
+      say: () => "Last one! A phone number, in case staff need to reach you.",
+      hint: () => "Optional. Only staff can see it.",
       optional: true,
       render: () => `<input class="ob-input ob-mono ob-in" id="obPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10-digit number" value="${escapeHtml(answers.phone)}" />`,
       bind: (root) => {
@@ -200,8 +236,6 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       cta: "Finish",
     },
   ];
-
-  setMascotGender(answers.gender);
 
   // ---------- DOM ----------
   const overlay = document.createElement("div");
@@ -232,12 +266,12 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
   const errorEl = overlay.querySelector(".ob-error");
 
   let index = 0;
-  let direction = 1;
   let busy = false;
+  let typingRun = 0; // bumps on every new line, so an old typewriter stops
 
   function refresh() {
     const step = steps[index];
-    cta.disabled = !step.valid();
+    cta.disabled = !step.valid() || overlay.classList.contains("is-talking");
     cta.textContent = step.cta || "Continue";
   }
 
@@ -247,9 +281,65 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     });
   }
 
+  const moodOf = (step) => (typeof step.mood === "function" ? step.mood() : step.mood) || "happy";
+
+  // Rep "says" a line: types it out with the mascot bobbing, then resolves
+  function say(screen, html, { speed = 22 } = {}) {
+    const run = ++typingRun;
+    const el = screen.querySelector(".ob-say");
+    const wrap = screen.querySelector(".mascot");
+    const tmp = document.createElement("div");
+    tmp.innerHTML = html;
+    const text = tmp.textContent;
+    el.setAttribute("aria-label", text);
+    if (REDUCED) {
+      el.textContent = text;
+      return Promise.resolve();
+    }
+    overlay.classList.add("is-talking");
+    wrap?.classList.add("is-talking");
+    el.textContent = "";
+    el.classList.add("typing");
+    return new Promise((resolve) => {
+      let i = 0;
+      const finish = () => {
+        el.textContent = text;
+        el.classList.remove("typing");
+        wrap?.classList.remove("is-talking");
+        overlay.classList.remove("is-talking");
+        refresh();
+        resolve();
+      };
+      // Tap the bubble to skip ahead
+      (el.closest(".ob-bubble") || el).onclick = () => { if (run === typingRun) { typingRun++; finish(); } };
+      const tick = () => {
+        if (run !== typingRun) return finish();
+        i += 1;
+        el.textContent = text.slice(0, i);
+        if (i >= text.length) return finish();
+        const ch = text[i - 1];
+        setTimeout(tick, /[.!?]/.test(ch) ? speed * 9 : ch === "," ? speed * 5 : speed);
+      };
+      setTimeout(tick, 180);
+    });
+  }
+
+  // Big screens (welcome, done) put Rep on clouds, like the sign-in screen
+
+  function chatHtml(step, size, sky = false) {
+    const rep = `<div class="ob-mascot">${mascot(moodOf(step), { size, label: "Rep, the gym mascot" })}</div>`;
+    return `
+      <div class="ob-chat">
+        ${sky ? `<div class="ob-sky">${cloud("c3")}${cloud("c4")}${rep}${cloud("c1")}${cloud("c2")}</div>` : rep}
+        <div class="ob-bubble" aria-live="polite">
+          <p class="ob-say"></p>
+          ${step.hint ? `<p class="ob-hint">${step.hint()}</p>` : ""}
+        </div>
+      </div>`;
+  }
+
   function show(newIndex, dir = 1) {
     index = newIndex;
-    direction = dir;
     const step = steps[index];
     errorEl.textContent = "";
 
@@ -260,20 +350,34 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     }
 
     const screen = document.createElement("div");
+    const welcome = step.chrome === false;
     screen.className = `ob-screen enter ${dir > 0 ? "from-right" : "from-left"}`;
-    screen.innerHTML = step.chrome === false
-      ? step.render()
+    screen.innerHTML = welcome
+      ? `<div class="ob-hello-screen">
+           <div class="landing-hero ob-hero" aria-hidden="true">
+             ${SKY_DECO}${BANK_BACK}
+             <span class="landing-mascot ob-mascot">${mascot(moodOf(step), { size: 210, label: "Rep, the gym mascot" })}</span>
+             ${BANK_FRONT}
+           </div>
+           <div class="ob-hello">
+             <h1 class="ob-say"></h1>
+             <p class="ob-hint">${step.hint()}</p>
+             <div class="ob-steps">
+               <span style="--i:0">${icon("pass")}<b>Your pass</b></span>
+               <span style="--i:1">${icon("clock")}<b>Your hours</b></span>
+               <span style="--i:2">${icon("target")}<b>Your goal</b></span>
+             </div>
+           </div>
+         </div>`
       : `<div class="ob-q">
-           <div class="ob-mascot ob-in">${mascot(step.key === "target" ? targetMood(answers.weekly_target) : STEP_MOOD[step.key] || "happy", { size: 80 })}</div>
-           <p class="ob-count ob-in">${index} of ${steps.length - 1}</p>
-           <h2 class="ob-title ob-in">${step.q}</h2>
-           ${step.hint ? `<p class="ob-sub ob-in">${step.hint}</p>` : ""}
-           <div class="ob-body">${step.render()}</div>
+           <p class="ob-count">${index} of ${steps.length - 1}</p>
+           ${chatHtml(step, 92)}
+           <div class="ob-body is-waiting">${step.render()}</div>
          </div>`;
     stage.appendChild(screen);
     requestAnimationFrame(() => requestAnimationFrame(() => screen.classList.remove("enter")));
 
-    overlay.classList.toggle("is-welcome", step.chrome === false);
+    overlay.classList.toggle("is-welcome", welcome);
     back.style.visibility = index === 0 ? "hidden" : "visible";
     skip.style.visibility = step.optional ? "visible" : "hidden";
     fill.style.transform = `scaleX(${index / (steps.length - 1)})`;
@@ -281,29 +385,49 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     markSelected(screen);
     screen.querySelectorAll("[data-field]").forEach((b) =>
       b.addEventListener("click", () => {
+        if (busy) return;
         answers[b.dataset.field] = b.dataset.value;
-        if (b.dataset.field === "gender") {
-          setMascotGender(b.dataset.value);
-          const slot = screen.querySelector(".ob-mascot");
-          if (slot) slot.innerHTML = mascot(STEP_MOOD[step.key] || "happy", { size: 80 });
-        }
         markSelected(screen);
-        refresh();
-        hop(screen.querySelector(".ob-mascot"));
         if (navigator.vibrate) navigator.vibrate(8);
-        if (step.auto) setTimeout(() => next(), 340);
+
+        const reaction = step.react?.(b.dataset.value);
+        if (reaction) {
+          const [mood, line] = reaction;
+          setMood(screen.querySelector(".ob-mascot"), mood);
+          hop(screen.querySelector(".ob-mascot"));
+          const hint = screen.querySelector(".ob-hint");
+          if (hint) hint.classList.add("gone");
+          say(screen, escapeHtml(line), { speed: 16 }).then(() => {
+            if (step.auto && steps[index] === step) setTimeout(() => next(), 650);
+          });
+        } else {
+          hop(screen.querySelector(".ob-mascot"));
+          refresh();
+          if (step.auto) setTimeout(() => next(), 340);
+        }
       })
     );
 
     const focusEl = step.bind ? step.bind(screen) : null;
-    if (focusEl) setTimeout(() => focusEl.focus({ preventScroll: true }), 360);
     refresh();
+
+    // Ask the question, then let the answers rise in
+    setTimeout(() => {
+      say(screen, step.say()).then(() => {
+        screen.querySelector(".ob-hint")?.classList.add("in");
+        screen.querySelector(".ob-steps")?.classList.add("in");
+        const body = screen.querySelector(".ob-body");
+        if (body) body.classList.replace("is-waiting", "is-ready");
+        if (focusEl) setTimeout(() => focusEl.focus({ preventScroll: true }), 200);
+      });
+    }, 260);
   }
 
   function next() {
     if (busy) return;
     const step = steps[index];
     if (!step.valid()) return;
+    if (overlay.classList.contains("is-talking")) typingRun++; // finish the line instantly
     if (index < steps.length - 1) show(index + 1, 1);
     else save();
   }
@@ -313,6 +437,11 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     cta.disabled = true;
     cta.classList.add("loading");
     cta.textContent = "Setting up your pass";
+    const screen = stage.querySelector(".ob-screen");
+    if (screen) {
+      setMood(screen.querySelector(".ob-mascot"), "lift");
+      say(screen, "Hold on, printing your pass…", { speed: 18 });
+    }
     try {
       const res = await api("/api/auth/profile", {
         method: "PATCH",
@@ -328,6 +457,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
           complete_onboarding: true,
         }),
       });
+      busy = false;
       finish(res.student);
     } catch (err) {
       busy = false;
@@ -337,6 +467,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
         show(steps.findIndex((s) => s.key === "roll"), -1);
         setTimeout(() => { errorEl.textContent = err.message; }, 50);
       } else {
+        if (screen) setMood(screen.querySelector(".ob-mascot"), "sad");
         errorEl.textContent = err.message || "Something went wrong. Try again.";
         refresh();
       }
@@ -344,6 +475,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
   }
 
   function finish(savedStudent) {
+    typingRun++;
     const old = stage.querySelector(".ob-screen");
     if (old) {
       old.classList.add("leave-left");
@@ -354,20 +486,19 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     back.style.visibility = "hidden";
     skip.style.visibility = "hidden";
 
+    const done = { mood: "excited", hint: () => "Show your pass at the gate and I'll count every day you train." };
     const screen = document.createElement("div");
     screen.className = "ob-screen ob-done enter from-right";
     screen.innerHTML = `
-      <div class="ob-burst" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30}deg"></i>`).join("")}</div>
-      <div class="ob-mascot">${mascot("excited", { size: 140, label: "Rep is celebrating" })}</div>
-      <h2 class="ob-title ob-in">You're all set, ${escapeHtml(firstName(answers.name))}.</h2>
-      <p class="ob-sub ob-in">Your pass is ready. Show it at the gate and we'll track every day you train.</p>`;
+      <div class="ob-burst" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="--a:${i * (360 / 14)}deg"></i>`).join("")}</div>
+      <div class="ob-welcome">${chatHtml(done, 176, true)}</div>`;
     stage.appendChild(screen);
     requestAnimationFrame(() => requestAnimationFrame(() => screen.classList.remove("enter")));
 
     errorEl.textContent = "";
     cta.classList.remove("loading");
-    cta.disabled = false;
     cta.textContent = "Show my pass";
+    say(screen, `You're all set, ${hi()}!`).then(() => screen.querySelector(".ob-hint")?.classList.add("in"));
     cta.onclick = () => close(savedStudent);
   }
 
