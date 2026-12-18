@@ -250,6 +250,40 @@ document.addEventListener("keydown", (e) => {
   document.getElementById("accountBtn")?.setAttribute("aria-expanded", "false");
 });
 
+// Large title collapses into the app bar once it scrolls out of view
+function setupHeaderCollapse() {
+  const title = document.querySelector(".page-header h2");
+  const bar = document.getElementById("mobileTopBar");
+  const header = document.querySelector(".page-header");
+  if (!title || !header || header.dataset.collapse) return;
+  header.dataset.collapse = "1";
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    const isPhone = window.innerWidth <= 860;
+    const was = document.body.classList.contains("is-scrolled");
+    const scrolled = isPhone
+      ? title.getBoundingClientRect().bottom < (bar?.offsetHeight || 56) + 4
+      : was
+      ? window.scrollY > 8
+      : window.scrollY > 48;
+    document.body.classList.toggle("is-scrolled", scrolled);
+    const mt = document.getElementById("mobileTitle");
+    if (mt && mt.textContent !== title.textContent) mt.textContent = title.textContent;
+  };
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(update);
+      }
+    },
+    { passive: true }
+  );
+  update();
+}
+
 export function initShell(activeKey, onStatusUpdate, onAuthReady) {
   // Inject iOS-style Mobile Top App Bar dynamically on all pages
   const mainArea = document.querySelector(".main-area");
@@ -267,7 +301,12 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
       </div>
     `;
     mainArea.prepend(topBar);
+    const t = document.createElement("span");
+    t.id = "mobileTitle";
+    t.className = "mobile-title";
+    topBar.appendChild(t);
   }
+  setupHeaderCollapse();
 
   renderNavForRole(activeKey, null);
 
@@ -343,6 +382,8 @@ export function showDialog({
   icon: iconName = "",
   tone = "brand",
   input = null,
+  fields = null,
+  validate = null,
   confirmText = "OK",
   cancelText = "Cancel",
 }) {
@@ -363,6 +404,20 @@ export function showDialog({
                </div>`
             : ""
         }
+        ${
+          fields
+            ? `<div class="dlg-fields">${fields
+                .map(
+                  (f) => `<label class="dlg-label">${escapeHtml(f.label)}
+                    <input class="dlg-field-multi${f.mono ? " mono" : ""}" name="${escapeHtml(f.name)}" type="${f.type || "text"}"
+                      ${f.inputmode ? `inputmode="${f.inputmode}"` : ""} ${f.maxlength ? `maxlength="${f.maxlength}"` : ""}
+                      placeholder="${escapeHtml(f.placeholder || "")}" autocomplete="${f.autocomplete || "off"}" />
+                  </label>`
+                )
+                .join("")}</div>
+               <p class="dlg-error" role="alert"></p>`
+            : ""
+        }
         <div class="dlg-actions">
           <button type="button" class="btn btn-ghost dlg-cancel">${escapeHtml(cancelText)}</button>
           <button type="button" class="btn ${tone === "danger" ? "btn-danger-solid" : "btn-primary"} dlg-ok">${escapeHtml(confirmText)}</button>
@@ -380,12 +435,33 @@ export function showDialog({
       prevFocus?.focus?.({ preventScroll: true });
       resolve(value);
     };
-    const ok = () => close(input ? field.value.trim() : true);
+    const multi = [...wrap.querySelectorAll(".dlg-field-multi")];
+    const errEl = wrap.querySelector(".dlg-error");
+    const ok = async () => {
+      if (multi.length) {
+        const values = Object.fromEntries(multi.map((f) => [f.name, f.value.trim()]));
+        if (validate) {
+          const okBtn = wrap.querySelector(".dlg-ok");
+          okBtn.disabled = true;
+          const problem = await validate(values);
+          okBtn.disabled = false;
+          if (problem) {
+            errEl.textContent = problem;
+            wrap.querySelector(".dlg-panel").classList.remove("shake");
+            void wrap.offsetWidth;
+            wrap.querySelector(".dlg-panel").classList.add("shake");
+            return;
+          }
+        }
+        return close(values);
+      }
+      close(input ? field.value.trim() : true);
+    };
     const onKey = (e) => {
       if (e.key === "Escape") {
         e.stopPropagation();
         close(null);
-      } else if (e.key === "Enter" && (!input || document.activeElement === field)) {
+      } else if (e.key === "Enter" && (!input || document.activeElement === field) && (!multi.length || multi.includes(document.activeElement))) {
         e.preventDefault();
         ok();
       }
@@ -401,7 +477,7 @@ export function showDialog({
         field.focus();
       })
     );
-    setTimeout(() => (field || wrap.querySelector(".dlg-ok")).focus({ preventScroll: true }), 60);
+    setTimeout(() => (multi[0] || field || wrap.querySelector(".dlg-ok")).focus({ preventScroll: true }), 60);
   });
 }
 

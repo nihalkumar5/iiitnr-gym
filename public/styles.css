@@ -4168,3 +4168,167 @@ td.row-actions { width: 56px; text-align: right; }
   50% { opacity: 1; transform: scale(1); }
 }
 .scan-stage .scanner-empty-icon { width: auto; height: auto; }
+
+/* ==========================================================================
+   MODERN HEADER
+   One app bar on phones (brand · collapsing title · actions), a large clean
+   title below it. Generic eyebrows are dropped; only dates stay.
+   ========================================================================== */
+.page-header .eyebrow { display: none; }
+body[data-page="home"] .page-header .eyebrow,
+body[data-page="admin"] .page-header .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  margin-bottom: 12px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+}
+body[data-page="home"] .page-header .eyebrow::before,
+body[data-page="admin"] .page-header .eyebrow::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+/* Desktop: sticky, calm header that gains a hairline once you scroll */
+@media (min-width: 861px) {
+  .page-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    align-items: center;
+    padding: 28px 48px 22px;
+    max-width: none;
+    background: rgba(251, 248, 244, 0.86);
+    backdrop-filter: saturate(180%) blur(16px);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    border-bottom: 1px solid transparent;
+    transition: padding 0.25s var(--ease), border-color 0.25s;
+  }
+  .page-header > div:first-child { max-width: 1144px; }
+  .page-header h2 { font-size: 2rem; letter-spacing: -0.04em; transition: font-size 0.25s var(--ease); }
+  .page-header p { margin-top: 6px; font-size: 0.92rem; }
+  body.is-scrolled .page-header { padding-top: 14px; padding-bottom: 14px; border-bottom-color: var(--line); }
+  body.is-scrolled .page-header h2 { font-size: 1.3rem; }
+  body.is-scrolled .page-header p,
+  body.is-scrolled .page-header .eyebrow { display: none !important; }
+  .page-header .header-actions { align-self: center; }
+}
+
+/* Phones: single app bar */
+@media (max-width: 860px) {
+  .mobile-topbar {
+    height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 16px 0;
+    background: rgba(251, 248, 244, 0.72);
+    border-bottom: 1px solid transparent;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  body.is-scrolled .mobile-topbar { background: rgba(251, 248, 244, 0.92); border-bottom-color: var(--line); }
+  .mobile-status-group,
+  .occ-chip { display: none !important; }
+  .mobile-brand { transition: opacity 0.2s; }
+  .mobile-title {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    max-width: 52%;
+    transform: translate(-50%, 6px);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.25s var(--ease);
+  }
+  body.is-scrolled .mobile-title { opacity: 1; transform: translate(-50%, 0); }
+  body.is-scrolled .mobile-brand strong { opacity: 0; }
+
+  /* Header actions live in the app bar */
+  .page-header .header-actions:not(:empty) {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 10px);
+    right: 12px;
+    z-index: 45;
+  }
+  .page-header .header-actions .btn-sm { height: 36px; padding: 0 12px; font-size: 0.82rem; }
+  .page-header .header-actions .btn-ghost { background: var(--surface); }
+  .account-btn { padding: 2px; }
+  .account-avatar { width: 32px; height: 32px; font-size: 0.74rem; }
+
+  .page-header { padding: 6px 18px 14px; }
+  .page-header h2 { font-size: 2rem; letter-spacing: -0.045em; }
+  .page-header p { display: none; }
+  body[data-page="home"] .page-header p { display: block; }
+  body[data-page="home"] .page-header .eyebrow,
+  body[data-page="admin"] .page-header .eyebrow { margin-bottom: 10px; }
+}
+@media (max-width: 860px) {
+  .mobile-title {
+    left: 60px;
+    max-width: calc(100% - 60px - 200px);
+    transform: translateY(6px);
+  }
+  body.is-scrolled .mobile-title { transform: none; }
+}
+
+/* App bar — final polish */
+@media (max-width: 860px) {
+  .mobile-topbar { gap: 12px; }
+  body.is-scrolled .mobile-topbar {
+    background: rgba(251, 248, 244, 0.97);
+    box-shadow: 0 1px 0 var(--line), 0 8px 20px -16px rgba(26, 21, 48, 0.25);
+    border-bottom-color: transparent;
+  }
+  .mobile-brand .brand-icon { width: 32px; height: 32px; border-radius: 10px; }
+  .mobile-title {
+    left: 58px;
+    max-width: calc(100% - 58px - 190px);
+    justify-content: flex-start;
+    font-size: 1.02rem;
+  }
+  .page-header .header-actions:not(:empty) { top: calc(env(safe-area-inset-top) + 10px); gap: 8px; align-items: center; }
+  .page-header .header-actions .btn-sm { height: 36px; border-radius: 99px; }
+  .account-btn { width: 36px; height: 36px; padding: 0; border: 0; background: transparent; display: grid; place-items: center; }
+  .account-avatar { width: 36px; height: 36px; font-size: 0.76rem; }
+}
+
+/* PIN row + multi-field dialog */
+.pin-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.pin-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pin-text strong { font-size: 0.92rem; font-weight: 600; }
+.pin-text span { font-size: 0.78rem; color: var(--ink-3); }
+.dlg-fields { display: flex; flex-direction: column; gap: 12px; margin-top: 18px; text-align: left; }
+.dlg-label { gap: 6px; }
+.dlg-fields input { height: 48px; font-size: 1.05rem; letter-spacing: 0.2em; }
+.dlg-error { min-height: 18px; margin-top: 10px; font-size: 0.84rem; font-weight: 500; color: var(--bad); }
+.dlg-panel.shake { animation: shake 0.35s; }
+@keyframes shake {
+  0%, 100% { translate: 0; }
+  25% { translate: -6px; }
+  75% { translate: 6px; }
+}
+@media (max-width: 860px) { .pin-row .pin-text span { display: none; } }

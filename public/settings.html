@@ -152,9 +152,11 @@
                 <input type="text" id="setAdminEmails" placeholder="admin@iiitnr.edu.in, &hellip;" />
                 <span class="field-hint">These Google accounts open the admin screens automatically.</span>
               </label>
-              <label>New admin PIN
-                <input type="password" id="setNewPin" minlength="4" inputmode="numeric" placeholder="Leave blank to keep the current PIN" autocomplete="new-password" />
-              </label>
+              <div class="pin-row">
+                <span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3"/><path d="m16 7 3 3"/></svg></span>
+                <div class="pin-text"><strong>Admin PIN</strong><span>&bull;&bull;&bull;&bull; &nbsp;Used for staff sign-in on shared devices</span></div>
+                <button type="button" id="changePinBtn" class="btn btn-ghost btn-sm">Change PIN</button>
+              </div>
             </section>
 
             <div class="save-bar">

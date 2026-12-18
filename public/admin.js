@@ -205,6 +205,42 @@ function renderFirebaseStatus(cfg) {
   setText("fbEditBtn", ok ? "Edit" : "Set up");
   $("fbFields").classList.toggle("hidden", ok);
 }
+// Change the admin PIN in a dialog: current PIN, new PIN twice
+on("changePinBtn", "click", async () => {
+  const me = await api("/api/auth/me").catch(() => null);
+  const googleAdmin = Boolean(me?.user) && me?.role === "admin";
+  const fields = [
+    ...(googleAdmin ? [] : [{ name: "current", label: "Current PIN", type: "password", inputmode: "numeric", maxlength: 8, mono: true }]),
+    { name: "next", label: "New PIN", type: "password", inputmode: "numeric", maxlength: 8, mono: true, placeholder: "4 to 8 digits", autocomplete: "new-password" },
+    { name: "again", label: "Repeat new PIN", type: "password", inputmode: "numeric", maxlength: 8, mono: true, autocomplete: "new-password" },
+  ];
+  const values = await showDialog({
+    title: "Change admin PIN",
+    message: "Anyone with this PIN can open the admin screens on a shared device.",
+    icon: "key",
+    fields,
+    confirmText: "Change PIN",
+    validate: async (v) => {
+      if (!googleAdmin && !v.current) return "Enter the current PIN.";
+      if (!/^\d{4,8}$/.test(v.next)) return "The new PIN must be 4 to 8 digits.";
+      if (v.next !== v.again) return "The new PINs don't match.";
+      try {
+        await api("/api/admin/pin", {
+          method: "POST",
+          body: JSON.stringify({ currentPin: v.current || "", newPin: v.next }),
+        });
+        return null;
+      } catch (err) {
+        return err.message;
+      }
+    },
+  });
+  if (!values) return;
+  // This device keeps working with the new PIN
+  if (getAdminPin()) setAdminPin(values.next);
+  toast("Admin PIN changed");
+});
+
 on("fbEditBtn", "click", () => {
   const fields = $("fbFields");
   const opening = fields.classList.contains("hidden");
@@ -479,7 +515,7 @@ on("adminSettingsForm", "submit", async (e) => {
   }
   const gymName = $("setGymName").value.trim();
   const maxCapacity = Number($("setMaxCap").value);
-  const newPin = $("setNewPin").value.trim();
+  const newPin = $("setNewPin")?.value.trim() || "";
   const firebaseApiKey = $("setFbApiKey").value.trim();
   const firebaseAuthDomain = $("setFbAuthDomain").value.trim();
   const firebaseProjectId = $("setFbProjectId").value.trim();
@@ -504,10 +540,7 @@ on("adminSettingsForm", "submit", async (e) => {
         enforceGenderTiming,
       }),
     });
-    if (newPin) {
-      setAdminPin(newPin);
-      $("setNewPin").value = "";
-    }
+    if (newPin) setAdminPin(newPin);
     msg.className = "success-text";
     msg.textContent = "Settings saved.";
     refresh();

@@ -47,7 +47,7 @@ function renderHeader() {
     $("homeTitle").textContent = `Hi, ${name.split(/\s+/)[0] || "there"}`;
     $("homeSub").textContent = `${greet}. Here's your gym today.`;
   } else {
-    $("homeTitle").textContent = gymName;
+    $("homeTitle").textContent = "Welcome";
     $("homeSub").textContent = "Sign in to get your gym pass and track your training.";
   }
 }

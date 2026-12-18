@@ -1108,6 +1108,33 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  // Change the admin PIN. Needs the current PIN, unless the request comes from
+  // a signed-in Google account that is itself an admin.
+  if (pathname === "/api/admin/pin" && method === "POST") {
+    const ctx = getAuthContext(req);
+    if (!ctx.isAdmin) {
+      return sendJson(res, 403, { error: "Admin access required" });
+    }
+    const body = await readJsonBody(req);
+    const { adminPin } = getSettingsMap();
+    const current = String(body.currentPin || "");
+    const next = String(body.newPin || "").trim();
+    const googleAdmin = Boolean(ctx.user) && ctx.role === "admin";
+    if (!googleAdmin && current !== String(adminPin)) {
+      return sendJson(res, 401, { error: "Current PIN is wrong" });
+    }
+    if (!/^\d{4,8}$/.test(next)) {
+      return sendJson(res, 400, { error: "Use 4 to 8 digits" });
+    }
+    if (next === String(adminPin)) {
+      return sendJson(res, 400, { error: "That's already the current PIN" });
+    }
+    db.prepare(
+      "INSERT INTO settings (key, value) VALUES ('admin_pin', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+    ).run(next);
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (pathname === "/api/admin/lock" && method === "POST") {
     res.writeHead(200, {
       "Content-Type": "application/json; charset=utf-8",
