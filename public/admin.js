@@ -7,7 +7,10 @@ import {
   getAdminPin,
   initials,
   initShell,
+  openActionMenu,
   setAdminPin,
+  showDialog,
+  toast,
 } from "/shared.js?v=21";
 
 // One script for the three admin screens: dashboard, members, settings.
@@ -306,7 +309,6 @@ async function loadAdminStudents() {
           ? `<span class="badge badge-green">Inside</span>`
           : `<span class="badge badge-gray">Active</span>`;
 
-        const banBtnLabel = s.is_banned ? "Unban" : "Ban";
         return `
         <tr>
           <td>
@@ -335,10 +337,11 @@ async function loadAdminStudents() {
           </td>
           <td class="tabular">${s.total_visits}</td>
           <td>${statusBadge}</td>
-          <td class="btn-group">
-            <a class="btn btn-ghost btn-xs" href="/?roll=${encodeURIComponent(s.roll_no)}">Pass</a>
-            <button class="btn btn-ghost btn-xs" onclick="toggleBan(${s.id}, ${s.is_banned ? 1 : 0})">${banBtnLabel}</button>
-            <button class="btn btn-danger btn-xs" onclick="deleteStudent(${s.id}, '${escapeHtml(s.roll_no)}')">Delete</button>
+          <td class="row-actions">
+            <button type="button" class="dots-btn" aria-label="More actions for ${escapeHtml(s.name)}" aria-haspopup="menu" aria-expanded="false"
+              data-id="${s.id}" data-name="${escapeHtml(s.name)}" data-roll="${escapeHtml(s.roll_no)}" data-banned="${s.is_banned ? 1 : 0}">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg>
+            </button>
           </td>
         </tr>`;
       })
@@ -350,62 +353,99 @@ async function loadAdminStudents() {
 
 window.changeGender = async function (id, gender) {
   try {
-    await api(`/api/students/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ gender }),
-    });
+    await api(`/api/students/${id}`, { method: "PATCH", body: JSON.stringify({ gender }) });
+    toast(gender ? `Hours set to ${gender}` : "Hours cleared");
     await Promise.all([loadAdminStudents(), refresh()]);
   } catch (err) {
-    alert(err.message);
+    toast(err.message, "error");
     loadAdminStudents();
   }
 };
 
 window.changeRole = async function (id, role) {
   try {
-    await api(`/api/students/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ role }),
-    });
+    await api(`/api/students/${id}`, { method: "PATCH", body: JSON.stringify({ role }) });
+    toast(`Role changed to ${role[0].toUpperCase()}${role.slice(1)}`);
     await Promise.all([loadAdminStudents(), loadRoleNav(), refresh()]);
   } catch (err) {
-    alert(err.message);
+    toast(err.message, "error");
     loadAdminStudents();
   }
 };
 
 on("adminStudentSearch", "input", loadAdminStudents);
 
-window.toggleBan = async function (id, currentlyBanned) {
+async function toggleBan(id, name, currentlyBanned) {
   let banReason = "";
   if (!currentlyBanned) {
-    const input = prompt("Reason for banning student (optional):", "Rule violation");
-    if (input === null) return;
-    banReason = input;
+    const reason = await showDialog({
+      title: `Ban ${name}?`,
+      message: "They won't be able to check in at the gate until you unban them.",
+      icon: "ban",
+      tone: "danger",
+      input: {
+        placeholder: "Reason (optional)",
+        chips: ["Rule violation", "Misbehaviour", "Equipment damage", "Shared their pass"],
+      },
+      confirmText: "Ban member",
+    });
+    if (reason === null) return;
+    banReason = reason;
+  } else {
+    const ok = await showDialog({
+      title: `Unban ${name}?`,
+      message: "They'll be able to check in at the gate again.",
+      icon: "unlock",
+      confirmText: "Unban",
+    });
+    if (!ok) return;
   }
   try {
     await api(`/api/students/${id}`, {
       method: "PATCH",
-      body: JSON.stringify({
-        is_banned: !currentlyBanned,
-        ban_reason: banReason,
-      }),
+      body: JSON.stringify({ is_banned: !currentlyBanned, ban_reason: banReason }),
     });
+    toast(currentlyBanned ? `${name} can use the gym again` : `${name} is banned`);
     await Promise.all([loadAdminStudents(), refresh()]);
   } catch (err) {
-    alert(err.message);
+    toast(err.message, "error");
   }
-};
+}
 
-window.deleteStudent = async function (id, rollNo) {
-  if (!confirm(`Delete student ${rollNo} and all their visit logs?`)) return;
+async function deleteStudent(id, name, rollNo) {
+  const ok = await showDialog({
+    title: `Delete ${name}?`,
+    message: `This removes ${rollNo} and all of their visit history. This can't be undone.`,
+    icon: "trash",
+    tone: "danger",
+    confirmText: "Delete",
+  });
+  if (!ok) return;
   try {
     await api(`/api/students/${id}`, { method: "DELETE" });
+    toast(`${name} was deleted`);
     await Promise.all([loadAdminStudents(), refresh()]);
   } catch (err) {
-    alert(err.message);
+    toast(err.message, "error");
   }
-};
+}
+
+// Three-dot menu on each member row
+$("adminStudentsBody")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".dots-btn");
+  if (!btn) return;
+  const { id, name, roll, banned } = btn.dataset;
+  const isBanned = banned === "1";
+  openActionMenu(btn, [
+    { label: "View pass", icon: "pass", href: `/?roll=${encodeURIComponent(roll)}` },
+    {
+      label: isBanned ? "Unban" : "Ban",
+      icon: isBanned ? "unlock" : "ban",
+      onClick: () => toggleBan(Number(id), name, isBanned),
+    },
+    { label: "Delete member", icon: "trash", tone: "danger", onClick: () => deleteStudent(Number(id), name, roll) },
+  ]);
+});
 
 on("adminAddStudentForm", "submit", async (e) => {
   e.preventDefault();

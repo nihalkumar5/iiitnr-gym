@@ -48,6 +48,9 @@ const ICON_PATHS = {
   chevronR: '<path d="m9 6 6 6-6 6"/>',
   timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 10v3.5l2 1.5M10 3h4"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  dots: '<circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  unlock: '<rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/>',
   keyboard: '<rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M6.5 9.5h.01M10 9.5h.01M14 9.5h.01M17.5 9.5h.01M6.5 13h.01M17.5 13h.01M9 15.5h6"/>',
 };
 
@@ -324,3 +327,157 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
   connectEvents();
   return { refresh, loadRoleNav };
 }
+
+
+// ==========================================================================
+// Themed dialogs, toasts and action menus (replace alert / confirm / prompt)
+// ==========================================================================
+
+/**
+ * Show a dialog in the app's style.
+ * Resolves to the typed text (when `input` is given), true (confirmed) or null (cancelled).
+ */
+export function showDialog({
+  title,
+  message = "",
+  icon: iconName = "",
+  tone = "brand",
+  input = null,
+  confirmText = "OK",
+  cancelText = "Cancel",
+}) {
+  return new Promise((resolve) => {
+    const wrap = document.createElement("div");
+    wrap.className = "dlg";
+    wrap.innerHTML = `
+      <div class="dlg-backdrop"></div>
+      <div class="dlg-panel" role="alertdialog" aria-modal="true" aria-labelledby="dlgTitle">
+        ${iconName ? `<div class="dlg-icon ${tone}">${icon(iconName)}</div>` : ""}
+        <h3 id="dlgTitle">${escapeHtml(title)}</h3>
+        ${message ? `<p class="dlg-msg">${escapeHtml(message)}</p>` : ""}
+        ${
+          input
+            ? `<div class="dlg-input">
+                 ${(input.chips || []).length ? `<div class="dlg-chips">${input.chips.map((c) => `<button type="button" class="dlg-chip">${escapeHtml(c)}</button>`).join("")}</div>` : ""}
+                 <input type="text" class="dlg-field" placeholder="${escapeHtml(input.placeholder || "")}" value="${escapeHtml(input.value || "")}" />
+               </div>`
+            : ""
+        }
+        <div class="dlg-actions">
+          <button type="button" class="btn btn-ghost dlg-cancel">${escapeHtml(cancelText)}</button>
+          <button type="button" class="btn ${tone === "danger" ? "btn-danger-solid" : "btn-primary"} dlg-ok">${escapeHtml(confirmText)}</button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    requestAnimationFrame(() => wrap.classList.add("open"));
+    const field = wrap.querySelector(".dlg-field");
+    const prevFocus = document.activeElement;
+
+    const close = (value) => {
+      wrap.classList.remove("open");
+      document.removeEventListener("keydown", onKey, true);
+      setTimeout(() => wrap.remove(), 250);
+      prevFocus?.focus?.({ preventScroll: true });
+      resolve(value);
+    };
+    const ok = () => close(input ? field.value.trim() : true);
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        close(null);
+      } else if (e.key === "Enter" && (!input || document.activeElement === field)) {
+        e.preventDefault();
+        ok();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    wrap.querySelector(".dlg-backdrop").addEventListener("click", () => close(null));
+    wrap.querySelector(".dlg-cancel").addEventListener("click", () => close(null));
+    wrap.querySelector(".dlg-ok").addEventListener("click", ok);
+    wrap.querySelectorAll(".dlg-chip").forEach((chip) =>
+      chip.addEventListener("click", () => {
+        field.value = chip.textContent;
+        wrap.querySelectorAll(".dlg-chip").forEach((c) => c.classList.toggle("on", c === chip));
+        field.focus();
+      })
+    );
+    setTimeout(() => (field || wrap.querySelector(".dlg-ok")).focus({ preventScroll: true }), 60);
+  });
+}
+
+let toastTimer = null;
+export function toast(message, tone = "ok") {
+  let el = document.getElementById("appToast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "appToast";
+    el.className = "toast";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  el.className = `toast ${tone}`;
+  el.innerHTML = `${icon(tone === "error" ? "ban" : "check")}<span>${escapeHtml(message)}</span>`;
+  requestAnimationFrame(() => el.classList.add("show"));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+let openMenuEl = null;
+function closeActionMenu() {
+  if (!openMenuEl) return;
+  openMenuEl.anchor?.setAttribute("aria-expanded", "false");
+  openMenuEl.el.remove();
+  openMenuEl = null;
+}
+
+/** Small popover menu next to `anchor`. items: [{ label, icon, tone, href, onClick }] */
+export function openActionMenu(anchor, items) {
+  if (openMenuEl?.anchor === anchor) return closeActionMenu();
+  closeActionMenu();
+  const el = document.createElement("div");
+  el.className = "action-menu";
+  el.setAttribute("role", "menu");
+  el.innerHTML = items
+    .map((it, i) =>
+      it.href
+        ? `<a role="menuitem" href="${it.href}" class="${it.tone || ""}" data-i="${i}">${icon(it.icon)}<span>${escapeHtml(it.label)}</span></a>`
+        : `<button type="button" role="menuitem" class="${it.tone || ""}" data-i="${i}">${icon(it.icon)}<span>${escapeHtml(it.label)}</span></button>`
+    )
+    .join("");
+  document.body.appendChild(el);
+
+  const r = anchor.getBoundingClientRect();
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
+  const below = window.innerHeight - r.bottom > h + 90; // keep clear of the tab bar
+  el.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 12, r.right - w))}px`;
+  el.style.top = `${below ? r.bottom + 6 : r.top - h - 6}px`;
+  el.classList.toggle("up", !below);
+  requestAnimationFrame(() => el.classList.add("open"));
+
+  anchor.setAttribute("aria-expanded", "true");
+  openMenuEl = { el, anchor, openedAt: performance.now() };
+  el.querySelectorAll("button[data-i]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const item = items[Number(b.dataset.i)];
+      closeActionMenu();
+      item.onClick?.();
+    })
+  );
+  el.querySelector("[role=menuitem]")?.focus({ preventScroll: true });
+}
+document.addEventListener("click", (e) => {
+  if (openMenuEl && !openMenuEl.el.contains(e.target) && !openMenuEl.anchor.contains(e.target)) closeActionMenu();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeActionMenu();
+});
+window.addEventListener(
+  "scroll",
+  () => {
+    // ignore the small scroll that can happen while the tap opens the menu
+    if (openMenuEl && performance.now() - openMenuEl.openedAt > 350) closeActionMenu();
+  },
+  true
+);
+window.addEventListener("resize", closeActionMenu);

@@ -10,6 +10,7 @@ import {
   renderSessionPill,
   icon,
   fmtTime,
+  toast,
 } from "/shared.js?v=21";
 
 const cam = {
@@ -138,7 +139,7 @@ window.forceExit = async function (visitId) {
     await api(`/api/visits/${visitId}/force-exit`, { method: "POST" });
     await refresh();
   } catch (err) {
-    alert(err.message);
+    toast(err.message, "error");
   }
 };
 
