@@ -4442,3 +4442,31 @@ body[data-page="admin"] .page-header .eyebrow::before {
 
 /* Mascot on progress streak */
 .streak-hero .streak-mascot{flex:none}
+
+/* ============ HOME ON DESKTOP: two columns instead of one narrow strip ============ */
+@media (min-width: 1024px) {
+  .home {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 18px;
+    max-width: 1060px;
+    align-items: start;
+  }
+  .home > * { min-width: 0; }
+
+  /* Signed out: sign-in on the left, gym status and hours on the right */
+  .home #loginFlowCard { grid-column: 1; grid-row: 1 / span 3; padding: 34px 34px 30px; }
+  .home #homeStatus,
+  .home #guestHours { grid-column: 2; }
+  .home #guestHours .section-title { margin-top: 4px; }
+  .login-hero-top .login-mascot .mascot { width: 128px; height: 134px; }
+  .login-hero-top .login-mascot { margin: -10px 0 14px -8px; }
+  .login-hero-top h2 { font-size: 34px; line-height: 1.08; max-width: 14ch; }
+  .login-hero-top p { max-width: 40ch; }
+
+  /* Signed in: status and pass on the left, this week on the right */
+  .home:has(#loginFlowCard.hidden) #homeStatus { grid-column: 1; grid-row: 1; }
+  .home:has(#loginFlowCard.hidden) #showPassBtn { grid-column: 1; grid-row: 2; }
+  .home:has(#loginFlowCard.hidden) #weekSummary { grid-column: 2; grid-row: 1; }
+  .home:has(#loginFlowCard.hidden) #guestHours { grid-column: 2; grid-row: 2; }
+}
