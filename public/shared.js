@@ -115,7 +115,7 @@ function setOffline(off) {
     bar = document.createElement("p");
     bar.id = "offlineBar";
     bar.setAttribute("role", "status");
-    bar.textContent = "No internet. Your pass still works.";
+    bar.textContent = "You're offline";
     document.body.prepend(bar);
   }
   if (!off) bar?.remove();
