@@ -700,7 +700,6 @@ $("hubGym").addEventListener("click", () => {
   location.replace("/admin");
 });
 $("hubGate").addEventListener("click", () => {
-  if ($("hubGate").target) return; // the college's app opens beside this; stay on the choice
   try {
     sessionStorage.setItem("hub", "1"); // Home is the gym from here on
   } catch {
@@ -1099,10 +1098,6 @@ async function loadAuth() {
     state.isAdmin = Boolean(data.isAdmin);
     state.firebaseConfig = data.firebaseConfig;
     state.googleClientId = data.googleClientId || "";
-    if (data.gatePass === "here") {
-      $("hubGate").href = "/gatepass";
-      $("hubGate").removeAttribute("target");
-    }
     state.googlePopup = Boolean(data.googlePopup);
     state.allowedDomain = data.allowedDomain || "iiitnr.edu.in";
 

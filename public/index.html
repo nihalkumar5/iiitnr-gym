@@ -40,9 +40,9 @@
       setTimeout(function () { d.classList.remove("booting"); }, 7000); // never stuck
     })(document.documentElement);
   </script>
-  <link rel="stylesheet" href="/styles.css?v=103" />
+  <link rel="stylesheet" href="/styles.css?v=104" />
   <script src="/vendor/qrcode.min.js" defer></script>
-  <script type="module" src="/student.js?v=51"></script>
+  <script type="module" src="/student.js?v=52"></script>
 </head>
 <body data-page="home">
   <!-- Launch screen: the app icon on its own colour, then its name. The phone's launch screen
@@ -73,14 +73,13 @@
       if (quick) document.documentElement.classList.add("sp-quick");
     })(window);
   </script>
-  <!-- The top layer: which pass? The gym's is this app. The gate's is the college's own app
-       (asking, the warden's yes and the gate scan all live there), with its own sign-in. -->
+  <!-- The top layer: which pass? Gym is this page, gate is /gatepass. -->
   <div id="hub" class="no-print" role="dialog" aria-modal="true" aria-labelledby="hubTitle">
     <div class="hub-in">
       <div class="hub-top"><img src="/iiitnr-logo.png" alt="" width="40" height="40" /><strong>IIITNR Pass</strong></div>
       <h1 id="hubTitle">Which pass?</h1>
       <button type="button" id="hubGym" class="hub-tile is-gym"><span class="hub-text"><b>Gym pass</b><small>Show it at the gym door</small></span><span class="hub-rep" aria-hidden="true"><img alt="" /></span><i class="hub-go"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
-      <a id="hubGate" class="hub-tile is-gate" href="https://iiitnr-app.iiitnr.ac.in/" target="_blank" rel="noopener"><span class="hub-text"><b>Gate pass</b><small>Going out or going home</small></span><span class="hub-rep" aria-hidden="true"><img alt="" /></span><i class="hub-go"><svg class="ico" viewBox="0 0 24 24"><path d="M8 16L17 7M9 7h8v8"/></svg></i></a>
+      <a id="hubGate" class="hub-tile is-gate" href="/gatepass"><span class="hub-text"><b>Gate pass</b><small>Going out or going home</small></span><span class="hub-rep" aria-hidden="true"><img alt="" /></span><i class="hub-go"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></a>
     </div>
   </div>
   <script>

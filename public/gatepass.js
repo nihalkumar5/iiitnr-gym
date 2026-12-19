@@ -1,7 +1,11 @@
-import { $, api, escapeHtml, icon, initShell, showDialog, toast } from "/shared.js?v=32";
+import { $, escapeHtml, icon, initShell, showDialog, toast } from "/shared.js?v=32";
 
 // Hostel gate pass: ask, wait for the warden, show the QR at the gate, come back.
-// One screen that changes with the pass. The server side is lib/gate.mjs.
+//
+// PREVIEW. The real passes live on the college's own server, which doesn't take requests
+// from this app yet. So `gate` below keeps one made-up pass in this tab, the screen says
+// so, and its QR is stamped. The fields are named as the college's API names them
+// (/student/gatepass/...): connecting means making `gate` call our server, not new screens.
 const root = $("gpRoot");
 const COLLEGE_APP = "https://iiitnr-app.iiitnr.ac.in/";
 const DAY = 86_400_000;
@@ -21,6 +25,45 @@ const day = (d) => {
 const typeName = (t) => (t === "home" ? "Home pass" : "Day pass");
 const pax = (pose) => `<img src="/rep/pax-${pose}.webp" alt="" />`; // the gate pass's own character: a suitcase on its way home
 
+const gate = {
+  read() {
+    try {
+      return JSON.parse(sessionStorage.getItem("gatePreview")) || [];
+    } catch {
+      return [];
+    }
+  },
+  save(all) {
+    sessionStorage.setItem("gatePreview", JSON.stringify(all));
+  },
+  now() {
+    const all = this.read();
+    const over = (p) => p.isCancelled || p.isRejected || p.scannedIn;
+    return {
+      data: all.find((p) => !over(p)) || null,
+      history: all.filter(over),
+      rules: { allowDailyPass: true, allowHomePass: true, gatepassApplyStartTime: null, gatepassApplyEndTime: null, gatepassScanEndTime: "22:00", recentReasons: [], recentLocations: [] },
+    };
+  },
+  ask(pass) {
+    this.save([{ id: `${Date.now()}`, createdAt: new Date().toISOString(), approved: false, isRejected: false, isCancelled: false, isLate: false, scannedOut: null, scannedIn: null, ...pass }, ...this.read()]);
+  },
+  // What the student, the warden and the gate do to it
+  act(what) {
+    const all = this.read();
+    const p = all.find((x) => x.id === this.now().data?.id);
+    if (!p) return;
+    const now = new Date();
+    if (what === "cancel") p.isCancelled = true;
+    if (what === "approve") p.approved = true;
+    if (what === "reject") p.isRejected = true;
+    if (what === "out") p.scannedOut = now.toISOString();
+    if (what === "late") p.approvedTo = new Date(now - 25 * 60_000).toISOString();
+    if (what === "in") Object.assign(p, { scannedIn: now.toISOString(), isLate: new Date(p.approvedTo) < now });
+    this.save(all);
+  },
+};
+
 let data = null;
 let shown = ""; // what is on screen, so a refresh in the background doesn't wipe a half-filled form
 let busy = false;
@@ -29,23 +72,18 @@ const draft = { type: "home", location: "", purpose: "", from: dayKey(new Date()
 const stateOf = (p) =>
   p.isRejected ? "rejected" : !p.approved ? "waiting" : p.scannedOut ? (new Date(p.approvedTo) < new Date() ? "late" : "out") : "ready";
 
-async function load() {
-  try {
-    const was = data?.data;
-    data = await api("/api/gate/now");
-    const p = data.data;
-    if (was && !p) {
-      const last = data.history.find((h) => h.id === was.id);
-      if (last?.scannedIn) toast(last.isLate ? "You're back. It was marked late." : "You're back. Welcome home!");
-    } else if (was && p && was.id === p.id && stateOf(was) !== stateOf(p)) {
-      if (stateOf(p) === "ready") toast("Your warden said yes!");
-      if (stateOf(p) === "out" && stateOf(was) === "ready") toast("Scanned out. Travel safe!");
-    }
-    render();
-  } catch (err) {
-    if (data) return; // keep what is on screen; the next try may work
-    root.innerHTML = `<div class="gp-note is-bad">${icon("x")}<span>${escapeHtml(err.message)}</span></div><button type="button" class="gp-go" data-do="again">Try again</button>`;
+function load() {
+  const was = data?.data;
+  data = gate.now();
+  const p = data.data;
+  if (was && !p) {
+    const last = data.history.find((h) => h.id === was.id);
+    if (last?.scannedIn) toast(last.isLate ? "You're back. It was marked late." : "You're back. Welcome!");
+  } else if (was && p && stateOf(was) !== stateOf(p)) {
+    if (stateOf(p) === "ready") toast("Your warden said yes!");
+    if (stateOf(p) === "out" && stateOf(was) === "ready") toast("Scanned out. Travel safe!");
   }
+  render();
 }
 
 function render(force = false) {
@@ -53,10 +91,12 @@ function render(force = false) {
   const key = p ? `${p.id}:${stateOf(p)}` : `ask:${data.history.length}`;
   if (key === shown && !force) return;
   shown = key;
-  root.innerHTML = `<div class="gp-main">${p ? passView(p) : askView()}</div><div class="gp-side">${historyView()}${data.sample ? sampleView(p) : ""}</div>`;
-  if (p) drawQr(p.id);
+  root.innerHTML = `<div class="gp-main">${previewNote()}${p ? passView(p) + stepsView(p) : askView()}</div><div class="gp-side">${historyView()}</div>`;
+  if (p) drawQr();
   else syncAsk();
 }
+
+const previewNote = () => `<div class="gp-note is-preview">${icon("gate")}<span><b>Preview, not a real pass.</b> This isn't connected to the hostel yet. To really go out, <a href="${COLLEGE_APP}" target="_blank" rel="noopener">ask in the college app</a>.</span></div>`;
 
 // ---- Asking ----
 function askView() {
@@ -139,11 +179,11 @@ root.addEventListener("submit", async (e) => {
   busy = true;
   syncAsk();
   try {
-    await api("/api/gate", { method: "POST", body: JSON.stringify({ type: draft.type, purpose: draft.purpose.trim(), location: draft.location.trim(), approvedFrom: from.toISOString(), approvedTo: to.toISOString() }) });
+    gate.ask({ type: draft.type, purpose: draft.purpose.trim(), location: draft.location.trim(), approvedFrom: from.toISOString(), approvedTo: to.toISOString() });
     draft.risk = false;
     draft.location = draft.purpose = "";
     busy = false;
-    await load();
+    load();
     scrollTo({ top: 0, behavior: "smooth" });
   } catch (err) {
     busy = false;
@@ -177,15 +217,15 @@ function passView(p) {
     </article>
     ${p.scannedOut ? "" : `<button type="button" class="gp-cancel" data-do="cancel">Cancel this pass</button>`}`;
 }
-function qrImage(text) {
+function qrImage() {
   if (typeof window.qrcode !== "function") return "";
   const qr = window.qrcode(0, "M");
-  qr.addData(text);
+  qr.addData("SAMPLE - NOT A GATE PASS");
   qr.make();
-  return `<img src="${qr.createDataURL(8, 16)}" alt="Gate pass QR" />`;
+  return `<img src="${qr.createDataURL(8, 16)}" alt="Sample QR, not a real pass" /><em class="gp-stamp">Sample</em>`;
 }
-function drawQr(id) {
-  if ($("gpQr")) $("gpQr").innerHTML = qrImage(id);
+function drawQr() {
+  if ($("gpQr")) $("gpQr").innerHTML = qrImage();
 }
 function bigQr() {
   const el = document.createElement("div");
@@ -193,7 +233,7 @@ function bigQr() {
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-modal", "true");
   el.setAttribute("aria-label", "Gate pass QR");
-  el.innerHTML = `${qrImage(data.data.id)}<p>${typeName(data.data.type)}</p><button type="button">Close</button>`;
+  el.innerHTML = `${qrImage()}<p>${typeName(data.data.type)}</p><button type="button">Close</button>`;
   const back = document.activeElement;
   const close = () => {
     el.remove();
@@ -223,11 +263,10 @@ function historyView() {
     .join("")}</ul></section>`;
 }
 
-// ---- Only with made-up data: play the warden and the gate ----
-function sampleView(p) {
-  const s = p ? stateOf(p) : "";
-  const acts = { waiting: [["approve", "Warden says yes"], ["reject", "Warden says no"]], ready: [["out", "Gate scans out"]], out: [["in", "Gate scans in"], ["late", "Make it late"]], late: [["in", "Gate scans in"]] }[s] || [];
-  return `<section class="gp-sample"><b>Sample data</b><p>Nothing here reaches the college. ${acts.length ? "Try the next step:" : "Ask for a pass to try it."}</p>${acts.map(([a, t]) => `<button type="button" data-act="${a}">${t}</button>`).join("")}</section>`;
+// ---- Preview only: the warden's and the gate's side ----
+function stepsView(p) {
+  const acts = { waiting: [["approve", "Warden says yes"], ["reject", "Warden says no"]], ready: [["out", "Scan out at the gate"]], out: [["in", "Scan back in"], ["late", "Come back late"]], late: [["in", "Scan back in"]] }[stateOf(p)];
+  return `<section class="gp-sample"><b>See what comes next</b><div>${acts.map(([a, t]) => `<button type="button" data-act="${a}">${t}</button>`).join("")}</div></section>`;
 }
 
 root.addEventListener("click", async (e) => {
@@ -238,32 +277,19 @@ root.addEventListener("click", async (e) => {
     $(b.dataset.fill === "location" ? "gpWhere" : "gpWhy").value = b.dataset.text;
     $("gpErr").textContent = "";
     syncAsk();
-  } else if (b.dataset.do === "again") load();
-  else if (b.dataset.do === "qr") bigQr();
+  } else if (b.dataset.do === "qr") bigQr();
   else if (b.dataset.do === "cancel") {
-    const id = data.data.id;
     if (!(await showDialog({ title: "Cancel this pass?", message: "You can ask for a new one afterwards.", tone: "danger", confirmText: "Cancel pass", cancelText: "Keep it" }))) return;
-    try {
-      await api(`/api/gate/${id}/cancel`, { method: "PUT" });
-      toast("Pass cancelled");
-    } catch (err) {
-      toast(err.message, "error");
-    }
+    gate.act("cancel");
+    toast("Pass cancelled");
     load();
   } else if (b.dataset.act) {
-    await api("/api/gate/sample", { method: "POST", body: JSON.stringify({ act: b.dataset.act }) }).catch((err) => toast(err.message, "error"));
+    gate.act(b.dataset.act);
     load();
   }
 });
 
 initShell("gatepass", null, (auth) => {
   if (!auth.user) return location.replace("/");
-  if (auth.gatePass !== "here" || !auth.student) {
-    root.innerHTML = `<div class="gp-empty">${pax("happy")}<strong>Gate passes are in the college app</strong><p>Sign in there with the same college account.</p><a class="gp-go" href="${COLLEGE_APP}">Open the college app</a></div>`;
-    return;
-  }
   load();
-  // Waiting for the warden or the gate: look often. Otherwise there is nothing to wait for.
-  setInterval(() => document.visibilityState === "visible" && data?.data && load(), 5000);
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && load());
 });
