@@ -749,22 +749,32 @@ async function getFirebaseAuth() {
     throw new Error("Firebase config missing. Add it in Admin Settings.");
   }
   if (state.firebaseAuthInstance) return state.firebaseAuthInstance;
+  if (state.firebaseAuthPromise) return state.firebaseAuthPromise;
 
-  const [{ initializeApp, getApps }, authMod] = await Promise.all([
-    import("https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js"),
-    import("https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js"),
-  ]);
+  state.firebaseAuthPromise = (async () => {
+    try {
+      const [{ initializeApp, getApps }, authMod] = await Promise.all([
+        import("https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js"),
+        import("https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js"),
+      ]);
 
-  const fbConfig = { ...state.firebaseConfig };
-  // Popup inside the Android TWA APK works best against Firebase's native authDomain
-  if (isApp() && fbConfig.projectId && fbConfig.authDomain === location.host) {
-    fbConfig.authDomain = `${fbConfig.projectId}.firebaseapp.com`;
-  }
+      const fbConfig = { ...state.firebaseConfig };
+      // Popup inside the Android TWA APK works best against Firebase's native authDomain
+      if (isApp() && fbConfig.projectId && fbConfig.authDomain === location.host) {
+        fbConfig.authDomain = `${fbConfig.projectId}.firebaseapp.com`;
+      }
 
-  const app = getApps().length ? getApps()[0] : initializeApp(fbConfig);
-  const auth = authMod.getAuth(app);
-  state.firebaseAuthInstance = { auth, authMod };
-  return state.firebaseAuthInstance;
+      const app = getApps().length ? getApps()[0] : initializeApp(fbConfig);
+      const auth = authMod.getAuth(app);
+      state.firebaseAuthInstance = { auth, authMod };
+      return state.firebaseAuthInstance;
+    } catch (err) {
+      state.firebaseAuthPromise = null;
+      throw err;
+    }
+  })();
+
+  return state.firebaseAuthPromise;
 }
 
 async function completeFirebaseLogin(fbUser, auth, authMod) {
@@ -780,6 +790,52 @@ async function completeFirebaseLogin(fbUser, auth, authMod) {
   } catch (err) {
     await authMod.signOut(auth).catch(() => {});
     throw err;
+  }
+}
+
+// In-page Google One-Tap / FedCM account picker: pops up email list over the same screen
+let oneTapInit = false;
+function initOneTap() {
+  if (oneTapInit || !state.googleClientId || !state.firebaseConfig || isApp()) return;
+  let signedOut = false;
+  try { signedOut = localStorage.getItem("signedOut") === "1"; } catch {}
+  if (signedOut) return;
+  const gsi = window.google?.accounts?.id;
+  if (!gsi) return;
+  oneTapInit = true;
+  try {
+    gsi.initialize({
+      client_id: state.googleClientId,
+      use_fedcm_for_prompt: true,
+      itp_support: true,
+      hd: state.allowedDomain,
+      context: "signin",
+      callback: async (resp) => {
+        if (!resp?.credential) return;
+        const banner = $("authErrorBanner");
+        const btn = $("googleLoginBtn");
+        const btnText = $("googleLoginBtnText");
+        banner?.classList.add("hidden");
+        if (btn) btn.disabled = true;
+        if (btnText) btnText.textContent = "Signing in…";
+        try {
+          const { auth, authMod } = await getFirebaseAuth();
+          const cred = authMod.GoogleAuthProvider.credential(resp.credential);
+          const userCred = await authMod.signInWithCredential(auth, cred);
+          await completeFirebaseLogin(userCred.user, auth, authMod);
+        } catch (err) {
+          if (banner) {
+            banner.textContent = err?.message || "Google sign-in failed";
+            banner.classList.remove("hidden");
+          }
+          if (btn) btn.disabled = false;
+          if (btnText) btnText.textContent = "Continue with Google";
+        }
+      },
+    });
+    gsi.prompt();
+  } catch {
+    // Ignore if browser or origin disables One-Tap; button popup still works
   }
 }
 
@@ -805,32 +861,49 @@ async function signInWithCollegeGoogle({ staff = false } = {}) {
     btn.disabled = false;
     if (btnText) btnText.textContent = "Continue with Google";
   };
-  try {
-    const { auth, authMod } = await getFirebaseAuth();
+
+  // Start signInWithPopup synchronously when Firebase is already warmed so iOS Safari/Chrome keeps the tap gesture
+  const startPopup = (inst) => {
+    const { auth, authMod } = inst;
     const provider = new authMod.GoogleAuthProvider();
     provider.setCustomParameters(picker);
     if (state.sameScreen && !isApp()) {
-      // Same screen: Google's page replaces this one, then brings them back;
-      // loadAuth() picks the result up with getRedirectResult
       sessionStorage.setItem("fb_redir_pending", "1");
-      await authMod.signInWithRedirect(auth, provider);
-      return;
+      return authMod.signInWithRedirect(auth, provider).then(() => null);
     }
-    // Google's pop-up: proper overlay inside APK and web browsers
-    const cred = await authMod.signInWithPopup(auth, provider);
-    await completeFirebaseLogin(cred.user, auth, authMod);
+    return authMod.signInWithPopup(auth, provider);
+  };
+
+  try {
+    const popupPromise = state.firebaseAuthInstance
+      ? startPopup(state.firebaseAuthInstance)
+      : getFirebaseAuth().then(startPopup);
+    const cred = await popupPromise;
+    if (!cred) return;
+    await completeFirebaseLogin(cred.user, state.firebaseAuthInstance.auth, state.firebaseAuthInstance.authMod);
   } catch (err) {
     if (err?.code === "auth/popup-blocked") {
-      try {
-        sessionStorage.setItem("fb_redir_pending", "1");
-        const { auth, authMod } = await getFirebaseAuth();
-        const provider = new authMod.GoogleAuthProvider();
-        provider.setCustomParameters(picker);
-        await authMod.signInWithRedirect(auth, provider);
-        return;
-      } catch (redirErr) {
-        return fail(redirErr);
+      if (state.sameScreen && !isApp()) {
+        try {
+          sessionStorage.setItem("fb_redir_pending", "1");
+          const { auth, authMod } = await getFirebaseAuth();
+          const provider = new authMod.GoogleAuthProvider();
+          provider.setCustomParameters(picker);
+          await authMod.signInWithRedirect(auth, provider);
+          return;
+        } catch (redirErr) {
+          return fail(redirErr);
+        }
       }
+      // Never redirect cross-origin into storage-partitioned errors on iOS/mobile:
+      // try in-page One-Tap prompt or ask user to allow popup / tap once more (now warmed).
+      try {
+        if (!staff && state.googleClientId && window.google?.accounts?.id) {
+          oneTapInit = false;
+          initOneTap();
+        }
+      } catch {}
+      return fail({ message: "Pop-up was blocked by browser. Tap Continue with Google again or allow pop-ups for this site." });
     }
     if (err?.code === "auth/popup-closed-by-user" || err?.code === "auth/cancelled-popup-request") err = { message: "Sign-in was closed. Tap Continue with Google to try again." };
     return fail(err);
@@ -871,6 +944,7 @@ async function loadAuth() {
     if (data.user && data.isAdmin && !params.has("view") && !params.has("roll")) return window.location.replace("/admin");
     state.isAdmin = Boolean(data.isAdmin);
     state.firebaseConfig = data.firebaseConfig;
+    state.googleClientId = data.googleClientId || "";
     state.sameScreen = Boolean(data.sameScreen);
     state.allowedDomain = data.allowedDomain || "iiitnr.edu.in";
 
@@ -960,6 +1034,11 @@ async function loadAuth() {
       document.body.classList.toggle("is-landing", !presetRollParam);
       const btnText = $("googleLoginBtnText");
       if (btnText) btnText.textContent = "Continue with Google";
+      // Trigger in-page Google One-Tap picker cleanly once GIS script is ready
+      if (!presetRollParam && data.googleClientId) {
+        if (window.google?.accounts?.id) initOneTap();
+        else window.addEventListener("load", () => initOneTap(), { once: true });
+      }
       bootDone();
     }
   } catch (err) {

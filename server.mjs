@@ -443,6 +443,12 @@ async function handleApi(req, res, url) {
           }
         : null;
 
+    const googleClientId =
+      process.env.GOOGLE_CLIENT_ID ||
+      (settings.firebaseProjectId === "iiitnr-gym-app"
+        ? "344752749340-jt07sa8careh1gs61t4q8eoprsjdmf41.apps.googleusercontent.com"
+        : "");
+
     return sendJson(res, 200, {
       user: ctx.user || null,
       student: ctx.student,
@@ -453,6 +459,7 @@ async function handleApi(req, res, url) {
       firebaseConfigured: Boolean(firebaseConfig),
       sameScreen,
       firebaseConfig,
+      googleClientId,
       allowedDomain: ALLOWED_DOMAIN,
     });
   }
