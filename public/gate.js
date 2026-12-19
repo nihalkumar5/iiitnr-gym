@@ -1,5 +1,5 @@
-import { $, api, beep, escapeHtml, face, fmtSpan, initShell, icon, fmtTime, toast } from "/shared.js?v=21";
-import { mascot } from "/mascot.js?v=21";
+import { $, api, beep, escapeHtml, face, fmtSpan, initShell, icon, fmtTime, toast, crowdOf, showDialog } from "/shared.js?v=27";
+import { mascot } from "/mascot.js?v=23";
 
 const cam = {
   stream: null,
@@ -21,20 +21,109 @@ function renderSessionBanner(snap) {
   const on = timing.activeSession;
   banner.className = `gt-session ${on === "Male" ? "male" : on === "Female" ? "female" : on === "Closed" ? "closed" : "mixed"}`;
   const until = String(timing.activeRange || "").split("–").pop().trim();
-  const full = snap.insideCount >= snap.maxCapacity;
+  const crowd = crowdOf(snap);
   banner.innerHTML = `
-    <div><strong>${on === "Closed" ? "Gym is closed" : on === "Mixed" ? "Open to everyone" : `${escapeHtml(on)} hours`}</strong>
-      <span>${on === "Closed" ? "No hours right now" : `Until ${escapeHtml(until)}`}${timing.enforceGenderTiming ? "" : " · not enforced"}</span></div>
-    <p class="${full ? "is-full" : ""}"><strong>${snap.insideCount}</strong><span>of ${snap.maxCapacity}</span></p>`;
+    <div><strong>${on === "Closed" ? "Gym is closed" : on === "Mixed" ? "Open to everyone" : on === "Female" ? "Women's hours" : "Men's hours"}</strong>
+      <span>${on === "Closed" ? "No hours right now" : `Until ${escapeHtml(until)}${!timing.enforceGenderTiming ? "" : on === "Female" ? ", women only" : on === "Male" ? ", women can come too" : ""}`}${timing.enforceGenderTiming ? "" : " · not enforced"}</span></div>
+    <p class="${crowd.full ? "is-full" : ""}" title="${crowd.split}"><strong>${crowd.n}</strong><span>${crowd.cap ? `of ${crowd.cap}` : `${crowd.men}M · ${crowd.women}W`}</span></p>`;
+}
+
+// Women's hours have started and a man is still inside: the desk sees who,
+// and can check him out right there
+function renderWrongHours(snap) {
+  const banner = $("gateSessionBanner");
+  if (!banner) return;
+  let box = $("wrongHours");
+  const t = snap.timing;
+  const men = t?.enforceGenderTiming && t.activeSession === "Female" ? (snap.insideList || []).filter((r) => r.gender === "Male") : [];
+  if (!men.length) {
+    box?.remove();
+    return;
+  }
+  if (!box) {
+    box = document.createElement("section");
+    box.id = "wrongHours";
+    box.className = "wrong-hours";
+    box.setAttribute("role", "alert");
+    banner.after(box);
+  }
+  box.innerHTML = `
+    <div class="wh-head">${icon("ban")}<div><strong>${men.length === 1 ? "A man is" : `${men.length} men are`} still inside</strong><span>It's women's hours now. Ask ${men.length === 1 ? "him" : "them"} to leave.</span></div></div>
+    <ul>${men
+      .map((r) => `<li><span>${escapeHtml(r.name)}<small>In since ${escapeHtml(fmtTime(r.entry_time))}</small></span><button type="button" data-out-now="${Number(r.visit_id)}">Check out</button></li>`)
+      .join("")}</ul>`;
+}
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-out-now]");
+  if (!btn) return;
+  btn.disabled = true;
+  try {
+    await api(`/api/visits/${btn.dataset.outNow}/force-exit`, { method: "POST" });
+    toast("Checked out");
+    await refresh();
+  } catch (err) {
+    btn.disabled = false;
+    toast(err.message, "error");
+  }
+});
+
+// End of the day: one button checks out everyone still inside
+function renderCloseGym(snap) {
+  const btn = $("closeGymBtn");
+  if (!btn) return;
+  const n = snap.insideCount || 0;
+  btn.classList.toggle("hidden", !n);
+  $("closeGymNote").textContent = `Checks out ${n === 1 ? "the 1 person" : `all ${n} people`} still inside`;
+}
+$("closeGymBtn")?.addEventListener("click", async () => {
+  const n = latestSnap?.insideCount || 0;
+  const ok = await showDialog({
+    title: "Close the gym?",
+    message: `This checks out ${n === 1 ? "the 1 person" : `all ${n} people`} still inside. Do it once everyone has left.`,
+    icon: "lock",
+    tone: "danger",
+    confirmText: "Close the gym",
+  });
+  if (!ok) return;
+  try {
+    const res = await api("/api/visits/close-all", { method: "POST" });
+    toast(res.closed ? `Gym closed. ${res.closed} checked out.` : "Nobody was inside", "ok", "Closed");
+    await refresh();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+// Rep's line in the scan card, matching what's going on at the gym
+function renderRepLine(snap) {
+  const el = $("gateSay");
+  if (!el) return;
+  const t = snap.timing;
+  const n = snap.insideCount || 0;
+  const closed = !t || t.activeSession === "Closed";
+  el.textContent = closed
+    ? n ? "Closed. Send 'em home!" : "Zzz… gym's closed"
+    : t.activeSession === "Female"
+    ? "Women's hours. Ladies only!"
+    : n >= 25
+    ? "Busy day, boss!"
+    : n
+    ? `${n} in. Keep 'em coming!`
+    : "Ready, boss!";
 }
 
 function renderSnapshot(snap) {
   latestSnap = snap;
   if (!hasAccess) return;
+  renderRepLine(snap);
+  // The scanner card wears the colour of the hours that are on
+  if ($("scanStage")) $("scanStage").dataset.session = snap.timing?.activeSession || "Closed";
   renderSessionBanner(snap);
+  renderWrongHours(snap);
+  renderCloseGym(snap);
   if ($("todayVisitsCount")) $("todayVisitsCount").textContent = snap.todayVisits ?? 0;
-  const free = snap.maxCapacity - snap.insideCount;
-  if ($("occupancyBadge")) $("occupancyBadge").textContent = free > 0 ? `${free} spots free` : "Gym is full";
+  const crowd = crowdOf(snap);
+  if ($("occupancyBadge")) $("occupancyBadge").textContent = crowd.full ? "Gym is full" : crowd.cap ? `${crowd.free} spots free` : crowd.split;
   renderRoster();
 }
 
@@ -77,7 +166,7 @@ const { refresh } = initShell(document.body.dataset.page || "gate", renderSnapsh
   const badge = $("occupancyBadge")?.parentElement;
   if (badge) badge.classList.toggle("hidden", !hasAccess);
   if (hasAccess) {
-    if ($("gateRep")) $("gateRep").innerHTML = mascot("curious", { size: 150 });
+    if ($("gateRep")) $("gateRep").innerHTML = mascot("happy", { size: 96 });
     refresh();
     autoStartCamera();
   }
@@ -127,7 +216,23 @@ const VERDICTS = {
   entry: { mood: "excited", hold: 3200 },
   exit: { mood: "happy", hold: 3200 },
   error: { mood: "sad", hold: 0 },
+  wait: { mood: "curious", hold: 0 },
 };
+// A different friend cheers each scan, so the guard (and the queue) can tell
+// one scan from the next at a glance. Women get Rep in the violet kit.
+const CHEERS = {
+  entry: [["rep", "excited"], ["disk", "cheer"], ["rep", "fired"], ["sip", "cheer"], ["twins", "happy"]],
+  exit: [["rep", "proud"], ["sip", "happy"], ["rep", "happy"], ["disk", "happy"], ["twins", "happy"]],
+};
+let cheerTurn = 0;
+function cheerFor(kind, who) {
+  if (kind === "error") return mascot("sad", { size: 230, her: who?.gender === "Female" });
+  if (kind === "wait") return mascot("curious", { size: 230, her: who?.gender === "Female" });
+  const list = CHEERS[kind];
+  const [name, mood] = list[cheerTurn++ % list.length];
+  return mascot(mood, { size: 230, who: name, her: who?.gender === "Female" });
+}
+
 function showVerdict(kind, { title, who, note, actions = "" }) {
   const box = $("scanFeedback");
   if (!box) return;
@@ -135,13 +240,13 @@ function showVerdict(kind, { title, who, note, actions = "" }) {
   box.className = `verdict ${kind}`;
   box.style.setProperty("--hold", `${v.hold}ms`);
   box.innerHTML = `
-    <div class="vd-top"><span class="vd-mark">${icon(kind === "error" ? "ban" : kind === "entry" ? "check" : "logout")}</span><strong>${escapeHtml(title)}</strong></div>
-    <div class="vd-rep" aria-hidden="true">${mascot(v.mood, { size: 230 })}</div>
+    <div class="vd-top"><span class="vd-mark">${icon(kind === "error" ? "ban" : kind === "wait" ? "clock" : kind === "entry" ? "check" : "logout")}</span><strong>${escapeHtml(title)}</strong></div>
+    <div class="vd-rep" aria-hidden="true">${cheerFor(kind, who)}</div>
     <div class="vd-who">
-      ${who ? `<h2>${escapeHtml(who.name)}</h2><p class="vd-roll">${escapeHtml(who.roll_no)}</p>` : ""}
+      ${who ? `<h2>${escapeHtml(who.name)}</h2><p class="vd-roll">${who.member_type === "staff" ? "Staff" : escapeHtml(who.roll_no)}</p>` : ""}
       ${note ? `<p class="vd-note">${escapeHtml(note)}</p>` : ""}
     </div>
-    <div class="vd-actions">${actions}<button type="button" class="vd-next" data-close>${kind === "error" ? "Scan next" : "Next"}</button></div>`;
+    <div class="vd-actions">${actions}<button type="button" class="vd-next" data-close>${kind === "error" ? "Scan next" : kind === "wait" ? "No, keep them in" : "Next"}</button></div>`;
   clearTimeout(resultTimer);
   if (v.hold) resultTimer = setTimeout(closeVerdict, v.hold);
 }
@@ -167,13 +272,13 @@ function remember(kind, name, roll, note) {
 }
 
 let scanBusy = false;
-async function submitScan(code, method = "QR", override = false) {
+async function submitScan(code, method = "QR", override = false, confirmExit = false) {
   if (scanBusy) return;
   scanBusy = true;
   try {
     const res = await api("/api/scan", {
       method: "POST",
-      body: JSON.stringify({ code, method, override }),
+      body: JSON.stringify({ code, method, override, confirmExit }),
     });
     const isEntry = res.action === "ENTRY";
     const s = res.student;
@@ -190,6 +295,21 @@ async function submitScan(code, method = "QR", override = false) {
     beep("error");
     if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([80, 60, 80]);
     const who = err.data?.student;
+    // A double scan: not an error, just a check with the guard
+    if (err.data?.rescan) {
+      beep("ok");
+      showVerdict("wait", {
+        title: "Just came in",
+        who,
+        note: err.message,
+        actions: `<button type="button" class="vd-over" id="confirmExitBtn">Yes, check out</button>`,
+      });
+      $("confirmExitBtn")?.addEventListener("click", () => {
+        closeVerdict();
+        submitScan(code, method, false, true);
+      });
+      return;
+    }
     showVerdict("error", {
       title: "Not allowed",
       who,
@@ -261,6 +381,7 @@ async function startCamera() {
     $("scanLaser").classList.remove("hidden");
     $("switchCameraBtn").classList.remove("hidden");
     $("scanStage").classList.add("live");
+    document.documentElement.classList.add("ob-lock"); // full screen: the page behind stays put
     $("toggleCameraBtn").innerHTML = `<span>Stop</span>`;
     $("cameraStatus").textContent = "Scanning…";
 
@@ -291,6 +412,7 @@ function stopCamera() {
   $("scanLaser").classList.add("hidden");
   $("switchCameraBtn").classList.add("hidden");
   $("scanStage").classList.remove("live");
+  document.documentElement.classList.remove("ob-lock");
   $("toggleCameraBtn").innerHTML = `${icon("camera")}<span>Start camera</span>`;
   $("cameraStatus").textContent = "Camera off";
 }
@@ -316,7 +438,8 @@ function scanLoop() {
       // Otherwise holding it up a little too long would check them straight out.
       const stillThere = decoded.data === cam.lastCode && now - cam.lastAt < 2800;
       cam.lastAt = now;
-      if (!stillThere && !scanBusy) {
+      // Not while a result is up: the guard reads it first
+      if (!stillThere && !scanBusy && $("scanFeedback").classList.contains("hidden")) {
         cam.lastCode = decoded.data;
         submitScan(decoded.data, "QR");
       }
@@ -324,6 +447,13 @@ function scanLoop() {
   }
   cam.timer = requestAnimationFrame(scanLoop);
 }
+
+$("tapToScan")?.addEventListener("click", () => startCamera());
+$("typeRollBtn")?.addEventListener("click", () => {
+  const input = $("manualCodeInput");
+  input?.scrollIntoView({ behavior: "smooth", block: "center" });
+  input?.focus({ preventScroll: true });
+});
 
 $("toggleCameraBtn")?.addEventListener("click", () => {
   if (cam.stream) stopCamera();

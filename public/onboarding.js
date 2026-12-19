@@ -1,7 +1,7 @@
 // First-login onboarding: Rep, the mascot, asks one question at a time in a
 // speech bubble, types it out, then reacts to each answer.
-import { api, escapeHtml, icon, applyLook, dayPicker, daysToSet } from "/shared.js?v=21";
-import { mascot, setMood, hop, cloud } from "/mascot.js?v=21";
+import { api, escapeHtml, icon, applyLook, dayPicker, daysToSet, slotsFor } from "/shared.js?v=27";
+import { mascot, setMood, hop, cloud } from "/mascot.js?v=23";
 
 const GOALS = [
   { value: "muscle", title: "Build muscle", sub: "Size and shape", mood: "fired", say: "Let's build some muscle!" },
@@ -43,6 +43,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     roll_no: ROLL_RE.test(student?.roll_no || "") ? student.roll_no : "",
     branch: BRANCHES.includes(student?.branch) ? student.branch : student?.branch || "",
     gender: student?.gender || "",
+    member_type: student?.member_type === "staff" ? "staff" : "",
     goal: student?.goal || "",
     days: daysToSet(student?.training_days || "1,3,5"),
   };
@@ -63,8 +64,31 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       cta: "Let's go",
       mood: "excited",
       say: () => `Hey ${hi()}! I'm Rep.`,
-      hint: () => `Your gym buddy at ${escapeHtml(gymName || "IIIT-NR Gym")}. Five quick questions and your pass is ready.`,
+      hint: () => `Your gym buddy at ${escapeHtml(gymName || "IIIT-NR Gym")}. A few quick questions and your pass is ready.`,
       valid: () => true,
+    },
+    {
+      key: "type",
+      mood: "curious",
+      say: () => "Are you a student here, or staff?",
+      hint: () => "Faculty and staff can use the gym too.",
+      auto: true,
+      render: () => `
+        <div class="ob-stack">
+          <button type="button" class="ob-opt ob-in" style="--i:0" data-field="member_type" data-value="student">
+            <span><strong>Student</strong><small>I study at IIIT-NR</small></span>
+            <span class="ob-check">${icon("check")}</span>
+          </button>
+          <button type="button" class="ob-opt ob-in" style="--i:1" data-field="member_type" data-value="staff">
+            <span><strong>Staff</strong><small>Faculty, or I work at IIIT-NR</small></span>
+            <span class="ob-check">${icon("check")}</span>
+          </button>
+        </div>`,
+      react: (v) => {
+        fitSteps(v);
+        return ["excited", v === "staff" ? "Welcome! Staff train here too." : "Nice. Let's set you up."];
+      },
+      valid: () => Boolean(answers.member_type),
     },
     {
       key: "name",
@@ -116,7 +140,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       key: "hours",
       mood: "curious",
       say: () => "Which gym hours are yours?",
-      hint: () => "Men and women have separate time slots.",
+      hint: () => "Women have their own hours, and can come in the men's hours too.",
       auto: true,
       render: () => `
         <div class="ob-stack">
@@ -129,7 +153,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
             <span class="ob-check">${icon("check")}</span>
           </button>
         </div>`,
-      react: (v) => ["proud", `Got it. I'll only show you the ${v.toLowerCase()} hours.`],
+      react: (v) => ["proud", v === "Female" ? "Nice. Yours, plus the men's hours." : "Got it. These are your hours."],
       valid: () => Boolean(answers.gender),
     },
     {
@@ -177,7 +201,15 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       },
       valid: () => Boolean(answers.goal),
     },
-  ];  if (hasName) steps.splice(steps.findIndex((x) => x.key === "name"), 1);
+  ];
+  if (hasName) steps.splice(steps.findIndex((x) => x.key === "name"), 1);
+  // Staff have no roll number or branch to ask about
+  const allSteps = [...steps];
+  function fitSteps(type) {
+    const keep = allSteps.filter((x) => type !== "staff" || !["roll", "branch"].includes(x.key));
+    steps.splice(0, steps.length, ...keep);
+  }
+  fitSteps(answers.member_type);
 
 
   // ---------- DOM ----------
@@ -192,6 +224,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       <div class="ob-progress" aria-hidden="true"><div class="ob-progress-fill"></div></div>
       <button type="button" class="ob-skip">Skip</button>
     </div>
+    <button type="button" class="ob-out">Not you? Sign out</button>
     <div class="ob-stage"></div>
     <div class="ob-bottom">
       <p class="ob-error" role="alert"></p>
@@ -205,6 +238,16 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
   const cta = overlay.querySelector(".ob-cta");
   const back = overlay.querySelector(".ob-back");
   const skip = overlay.querySelector(".ob-skip");
+  // Wrong account? Leave without finishing, and stay signed out
+  overlay.querySelector(".ob-out").addEventListener("click", async () => {
+    try {
+      localStorage.setItem("signedOut", "1");
+    } catch {
+      // private mode
+    }
+    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    window.location.href = "/";
+  });
   const fill = overlay.querySelector(".ob-progress-fill");
   const errorEl = overlay.querySelector(".ob-error");
 
@@ -392,8 +435,10 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
         method: "PATCH",
         body: JSON.stringify({
           name: answers.name.trim(),
-          roll_no: answers.roll_no.trim(),
-          branch: answers.branch === "Other" ? "" : answers.branch,
+          member_type: answers.member_type || "student",
+          ...(answers.member_type === "staff"
+            ? { branch: "" }
+            : { roll_no: answers.roll_no.trim(), branch: answers.branch === "Other" ? "" : answers.branch }),
           gender: answers.gender,
           goal: answers.goal,
           training_days: [...answers.days],
@@ -435,9 +480,9 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       const code = window.qrcode(0, "M");
       code.addData(savedStudent.qr_token);
       code.make();
-      qr = `<img src="${code.createDataURL(6, 0)}" alt="Your gym pass QR" />`;
+      qr = `<img src="${code.createDataURL(6, 24)}" alt="Your gym pass QR" />`;
     }
-    const slots = answers.gender === "Female" ? timing?.femaleSlots : timing?.maleSlots;
+    const slots = slotsFor(timing, answers.gender);
     const screen = document.createElement("div");
     screen.className = "ob-screen ob-done enter from-right";
     screen.innerHTML = `

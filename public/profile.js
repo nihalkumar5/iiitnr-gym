@@ -1,5 +1,5 @@
-import { $, api, applyLook, dayPicker, daysToSet, escapeHtml, initShell } from "/shared.js?v=21";
-import { mascot } from "/mascot.js?v=21";
+import { $, api, applyLook, dayPicker, daysToSet, escapeHtml, initShell, slotsFor, DAY_NAMES, toast, setAvatar, showDialog, icon } from "/shared.js?v=27";
+import { mascot } from "/mascot.js?v=23";
 
 let gymTitle = "IIIT-NR Gym";
 const ROLE_LABEL = { student: "Student", gatekeeper: "Gatekeeper", admin: "Admin" };
@@ -29,6 +29,22 @@ function setGenderSelection(gender) {
   });
 }
 
+// Staff have no roll number or branch: hide those, and don't send them
+function setTypeSelection(type) {
+  const staff = type === "staff";
+  $("regTypeInput").value = staff ? "staff" : "student";
+  document.querySelectorAll("#typeToggle .gender-opt").forEach((btn) => {
+    const on = btn.dataset.type === $("regTypeInput").value;
+    btn.classList.toggle("active-male", on);
+    btn.setAttribute("aria-pressed", on);
+  });
+  $("studentOnlyRow").classList.toggle("hidden", staff);
+  $("studentOnlyRow").querySelectorAll("input").forEach((i) => (i.disabled = staff));
+}
+document.querySelectorAll("#typeToggle .gender-opt").forEach((btn) => {
+  btn.addEventListener("click", () => setTypeSelection(btn.dataset.type));
+});
+
 document.querySelectorAll("#genderToggle .gender-opt").forEach((btn) => {
   btn.addEventListener("click", () => setGenderSelection(btn.dataset.gender));
 });
@@ -45,21 +61,19 @@ function renderIdCard(student) {
   // Long names get a smaller size so they always fit beside Rep
   const longest = Math.max(...student.name.split(/\s+/).map((w) => w.length));
   $("idCardName").classList.toggle("is-long", student.name.length > 18 || longest > 10);
-  $("idCardRoll").textContent = student.roll_no;
-  $("idCardBranch").textContent = student.branch || "IIIT-NR";
+  const staff = student.member_type === "staff";
+  $("idCardRoll").textContent = staff ? student.email || student.roll_no : student.roll_no;
+  $("idCardBranch").textContent = staff ? "Staff" : student.branch || "IIIT-NR";
   $("idCardGender").textContent = student.gender || "Not chosen";
   $("idCardGender").classList.toggle("muted", !student.gender);
+  $("idCardGender").textContent = student.gender || "Not set";
   $("idCardEmail").textContent = student.email || "–";
-  $("idCardPhone").textContent = student.phone || "–";
+  $("idCardPhone").textContent = student.phone || "Not added";
+  const days = [...daysToSet(student.training_days)];
+  $("idCardDays").textContent = days.length === 7 ? "Every day" : days.map((n) => DAY_NAMES[n - 1].slice(0, 3)).join(", ") || "Not chosen";
 
   const slotsEl = $("idCardSlots");
-  const slots = !latestTiming
-    ? []
-    : student.gender === "Male"
-    ? latestTiming.maleSlots
-    : student.gender === "Female"
-    ? latestTiming.femaleSlots
-    : [];
+  const slots = student.gender ? slotsFor(latestTiming, student.gender) : [];
   if (slots.length) slotsEl.innerHTML = slots.map((x) => `<span>${escapeHtml(x)}</span>`).join("");
   else slotsEl.textContent = student.gender
     ? "No hours set"
@@ -67,10 +81,13 @@ function renderIdCard(student) {
   slotsEl.classList.toggle("muted", !slots.length);
 
   const pill = $("idCardRolePill");
-  pill.textContent = student.is_banned ? "Banned" : ROLE_LABEL[student.role] || "Student";
+  pill.textContent = student.is_banned ? "Banned" : (student.role !== "student" && ROLE_LABEL[student.role]) || (staff ? "Staff" : "Student");
   pill.classList.toggle("banned", Boolean(student.is_banned));
 
-  $("idCardRep").innerHTML = mascot(student.is_banned ? "sad" : "happy", { size: 126 });
+  $("idCardRep").innerHTML = student.photo
+    ? `<img class="id-photo" src="${escapeHtml(student.photo)}" alt="" />`
+    : mascot(student.is_banned ? "sad" : "happy", { size: 120 });
+  renderPhoto(student);
 
   const qrBox = $("idCardQrBox");
   qrBox.innerHTML = "";
@@ -79,13 +96,156 @@ function renderIdCard(student) {
     qr.addData(student.qr_token);
     qr.make();
     const img = document.createElement("img");
-    img.src = qr.createDataURL(6, 0);
+    img.src = qr.createDataURL(6, 24);
     img.alt = `QR code for ${student.roll_no}`;
     img.width = 96;
     img.height = 96;
     qrBox.appendChild(img);
   }
 }
+
+// ---- QR, big: for the guard's scanner, or a phone held at arm's length ----
+let zoomEl = null;
+let zoomFrom = null;
+function openQrZoom() {
+  const s = currentStudent;
+  if (!s || typeof window.qrcode !== "function") return;
+  const qr = window.qrcode(0, "M");
+  qr.addData(s.qr_token);
+  qr.make();
+  const staff = s.member_type === "staff";
+  zoomFrom = document.activeElement;
+  zoomEl = document.createElement("div");
+  zoomEl.className = "qr-zoom";
+  zoomEl.setAttribute("role", "dialog");
+  zoomEl.setAttribute("aria-modal", "true");
+  zoomEl.setAttribute("aria-label", "Your QR code");
+  const initialsOf = (n) => String(n || "").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  zoomEl.innerHTML = `
+    <div class="qz-ticket">
+      <button type="button" class="qz-close" aria-label="Close">${icon("x")}</button>
+      <div class="qz-top">
+        <div class="qz-head">
+          <img src="/iiitnr-logo.png" alt="" width="36" height="36" />
+          <span><b>IIIT-NR Gym</b><small>Member pass</small></span>
+          <i class="qz-ready"><em></em>Ready</i>
+        </div>
+        <div class="qz-qr"><img src="${qr.createDataURL(12, 48)}" alt="QR code for ${escapeHtml(s.name)}" /></div>
+      </div>
+      <div class="qz-bottom">
+        <span class="qz-face">${s.photo ? `<img src="${escapeHtml(s.photo)}" alt="" />` : escapeHtml(initialsOf(s.name))}</span>
+        <span class="qz-who"><b>${escapeHtml(s.name)}</b><small>${escapeHtml(staff ? "Staff" : s.roll_no)}</small></span>
+        <span class="qz-hint">Show at<br />the gate</span>
+      </div>
+    </div>`;
+  zoomEl.addEventListener("click", closeQrZoom);
+  document.body.appendChild(zoomEl);
+  document.documentElement.classList.add("ob-lock");
+  requestAnimationFrame(() => zoomEl.classList.add("open"));
+  zoomEl.querySelector(".qz-close").focus({ preventScroll: true });
+}
+function closeQrZoom() {
+  if (!zoomEl) return;
+  const el = zoomEl;
+  zoomEl = null;
+  el.classList.remove("open");
+  document.documentElement.classList.remove("ob-lock");
+  setTimeout(() => el.remove(), 220);
+  zoomFrom?.focus?.({ preventScroll: true });
+}
+$("idCardQrBox").addEventListener("click", openQrZoom);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeQrZoom();
+});
+
+function fillForm(student, user, name) {
+  const form = $("registerForm");
+  $("regEmailInput").value = user.email;
+  if (!student) return;
+  form.querySelector('input[name="roll_no"]').value = student.roll_no || "";
+  form.querySelector('input[name="branch"]').value = student.branch || "";
+  form.querySelector('input[name="phone"]').value = student.phone || "";
+  form.querySelector('input[name="name"]').value = name || student.name;
+  setGenderSelection(student.gender || "");
+  setTypeSelection(student.member_type);
+  gymDays = daysToSet(student.training_days);
+  dayPicker($("regDays"), gymDays);
+}
+
+// ---- Profile photo: cropped to a square and shrunk here, so it stays small ----
+function renderPhoto(student) {
+  setAvatar($("profilePhoto"), student.name, student.photo);
+  $("photoBtn").textContent = student.photo ? "Change" : "Add photo";
+  $("photoRemove").classList.toggle("hidden", !student.photo);
+}
+function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.naturalWidth, img.naturalHeight);
+      const size = Math.min(360, side);
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      canvas.getContext("2d").drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("That file isn't a picture we can open."));
+    };
+    img.src = url;
+  });
+}
+async function savePhoto(photo) {
+  const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ photo }) });
+  renderIdCard(res.student);
+  setAvatar($("accountAvatar"), res.student.name, res.student.photo);
+  setAvatar($("accountAvatarLg"), res.student.name, res.student.photo);
+  return res.student;
+}
+$("photoBtn").addEventListener("click", () => $("photoInput").click());
+$("photoInput").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  $("photoBtn").disabled = true;
+  try {
+    await savePhoto(await shrinkPhoto(file));
+    toast("Photo updated");
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    $("photoBtn").disabled = false;
+  }
+});
+$("photoRemove").addEventListener("click", async () => {
+  const ok = await showDialog({ title: "Remove your photo?", message: "Your initials will show instead.", icon: "user", confirmText: "Remove" });
+  if (!ok) return;
+  try {
+    await savePhoto("");
+    toast("Photo removed");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+// Details are for reading; the form only opens when asked for
+let signedIn = null;
+function openEdit(open) {
+  $("profileEditCard").classList.toggle("hidden", !open);
+  $("editOpen").classList.toggle("hidden", open);
+  $("editOpen").setAttribute("aria-expanded", open);
+  $("registerMessage").className = "hidden";
+  if (open && currentStudent) $("profileEditCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("editOpen").addEventListener("click", () => openEdit(true));
+$("editClose").addEventListener("click", () => {
+  fillForm(currentStudent, signedIn); // drop anything typed but not saved
+  openEdit(false);
+  $("editOpen").focus({ preventScroll: true });
+});
 
 async function loadProfile() {
   try {
@@ -103,23 +263,15 @@ async function loadProfile() {
       ? `${data.user.email} (Admin)`
       : data.user.email;
     $("profileSignedOutCard").classList.add("hidden");
-    $("profileEditCard").classList.remove("hidden");
 
+    signedIn = data.user;
     const name = data.student?.name || data.user.name || "";
     $("verifiedEmailBadge").textContent = data.user.email;
 
-    const regForm = $("registerForm");
-    $("regEmailInput").value = data.user.email;
-    if (data.student) {
-      regForm.querySelector('input[name="roll_no"]').value = data.student.roll_no || "";
-      regForm.querySelector('input[name="branch"]').value = data.student.branch || "";
-      regForm.querySelector('input[name="phone"]').value = data.student.phone || "";
-      regForm.querySelector('input[name="name"]').value = name;
-      setGenderSelection(data.student.gender || "");
-      gymDays = daysToSet(data.student.training_days);
-      dayPicker($("regDays"), gymDays);
-      renderIdCard(data.student);
-    }
+    fillForm(data.student, data.user, name);
+    // Nothing saved yet, or the gate needs their hours: go straight to the form
+    if (!data.student?.gender) openEdit(true);
+    if (data.student) renderIdCard(data.student);
   } catch (err) {
     console.error("Profile load error:", err);
   }
@@ -138,10 +290,11 @@ $("registerForm").addEventListener("submit", async (e) => {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
-    msgEl.className = "success-text";
-    msgEl.textContent = `Saved. Your ID card is up to date.`;
     applyLook(res.student.gender);
     renderIdCard(res.student);
+    openEdit(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    toast("Saved");
   } catch (err) {
     msgEl.className = "error-text";
     msgEl.textContent = err.message;
@@ -265,7 +418,7 @@ $("downloadIdBtn").addEventListener("click", async () => {
   const lines = twoLines(ctx, s.name, 560);
   const top = lines.length > 1 ? 224 : 268;
   lines.forEach((l, i) => text(l, P, top + i * 70, 700, 72, INK, -2.5));
-  text(s.roll_no, P, top + (lines.length - 1) * 70 + 48, 500, 30, "#2f3670");
+  text(s.member_type === "staff" ? s.email || s.roll_no : s.roll_no, P, top + (lines.length - 1) * 70 + 48, 500, 30, "#2f3670");
 
   // Panel: QR and details
   box(28, panelY, W - 56, H - panelY - 28, 40, "#ffffff");
@@ -275,20 +428,14 @@ $("downloadIdBtn").addEventListener("click", async () => {
     ctx.drawImage(qrImg, 56, panelY + 24, 184, 184);
     ctx.imageSmoothingEnabled = true;
   }
-  const slots = !latestTiming
-    ? []
-    : s.gender === "Male"
-    ? latestTiming.maleSlots
-    : s.gender === "Female"
-    ? latestTiming.femaleSlots
-    : [];
+  const slots = s.gender ? slotsFor(latestTiming, s.gender) : [];
   const field = (k, v, x, y, w) => {
     text(k, x, y, 500, 22, "#78716c");
     ctx.font = `700 30px ${FONT}`;
     ctx.letterSpacing = "-0.6px";
     text(fitText(ctx, v, w), x, y + 36, 700, 30, INK, -0.6);
   };
-  field("Branch", s.branch || "IIIT-NR", 280, panelY + 52, 300);
+  field("Branch", s.member_type === "staff" ? "Staff" : s.branch || "IIIT-NR", 280, panelY + 52, 300);
   field("Hours", s.gender || "Not chosen", 620, panelY + 52, 320);
   field("You can come at", slots.join("   ") || "–", 280, panelY + 146, W - 280 - 60);
 
@@ -299,10 +446,5 @@ $("downloadIdBtn").addEventListener("click", async () => {
 });
 
 $("printIdBtn").addEventListener("click", () => window.print());
-
-$("logoutBtn").addEventListener("click", async () => {
-  await api("/api/auth/logout", { method: "POST" });
-  window.location.href = "/";
-});
 
 loadProfile();

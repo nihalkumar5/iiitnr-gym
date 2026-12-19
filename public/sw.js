@@ -1,12 +1,12 @@
 // Makes the site an app: it opens without a connection, and a student's pass
 // still shows at the gate when the network doesn't.
-const SHELL = "shell-v1";
+const SHELL = "shell-v10"; // bump when a picture changes: pictures are kept until then
 const MINE = "mine-v1"; // this student's own data; wiped on sign-out
 const PAGES = ["/", "/progress", "/profile"];
 const FILES = [
-  "/styles.css?v=25", "/student.js?v=23", "/progress.js?v=22", "/profile.js?v=22",
-  "/shared.js?v=21", "/mascot.js?v=21", "/onboarding.js?v=21", "/vendor/qrcode.min.js",
-  "/iiitnr-logo.png", "/icon-192.png", "/manifest.json",
+  "/styles.css?v=77", "/student.js?v=38", "/progress.js?v=23", "/profile.js?v=27",
+  "/shared.js?v=27", "/mascot.js?v=23", "/onboarding.js?v=24", "/buddies.js?v=2", "/vendor/qrcode.min.js",
+  "/iiitnr-logo.png", "/icon-192.png", "/icon-512.png", "/manifest.json",
   "/rep/rep-happy.webp", "/rep/rep-excited.webp", "/rep/rep-sleepy.webp", "/rep/rep-fired.webp",
   "/rep/disk-happy.webp", "/rep/sip-happy.webp", "/rep/twins-happy.webp",
 ];
@@ -87,6 +87,7 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (request.method !== "GET") return;
+  if (url.origin === location.origin && (url.pathname.startsWith("/__/") || url.pathname.startsWith("/app/"))) return; // sign-in pages and the APK: never cached
   if (url.origin !== location.origin) {
     if (FONT_HOSTS.includes(url.hostname)) e.respondWith(savedFirst(request));
     return;
@@ -98,4 +99,17 @@ self.addEventListener("fetch", (e) => {
   if (request.mode === "navigate") e.respondWith(freshFirst(request, url.pathname));
   else if (/\.(webp|png)$/.test(url.pathname)) e.respondWith(savedFirst(request));
   else e.respondWith(freshFirst(request, url.pathname + url.search));
+});
+
+// Tapping a notification opens the app (or brings it to the front)
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const target = e.notification.data?.url || "/";
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      const open = wins.find((w) => new URL(w.url).origin === location.origin);
+      if (open) return open.focus().then(() => open.navigate?.(target));
+      return self.clients.openWindow(target);
+    })
+  );
 });

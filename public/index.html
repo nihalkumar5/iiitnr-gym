@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -14,11 +15,27 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym</title>
-  <link rel="stylesheet" href="/styles.css?v=25" />
+  <script>
+    (function (d) {
+      try {
+        var t = localStorage.getItem("theme") || "auto";
+        if (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) d.dataset.theme = "dark";
+      } catch (e) {}
+      // Launch screen until we know who this is: no sign-in flash before Home
+      d.classList.add("booting");
+      setTimeout(function () { d.classList.remove("booting"); }, 5000); // never stuck
+    })(document.documentElement);
+  </script>
+  <link rel="stylesheet" href="/styles.css?v=77" />
   <script src="/vendor/qrcode.min.js" defer></script>
-  <script type="module" src="/student.js?v=23"></script>
+  <script type="module" src="/student.js?v=38"></script>
 </head>
 <body data-page="home">
+  <div id="splash" aria-hidden="true">
+    <div class="sp-icon"><img src="/icon-512.png" alt="" width="112" height="112" /><i class="sp-shine"></i></div>
+    <b class="sp-name">IIIT-NR Gym</b>
+    <span class="sp-bar"><i></i></span>
+  </div>
   <div class="app-shell">
     <aside class="sidebar no-print">
       <div class="brand">
@@ -40,7 +57,7 @@
           </div>
           <div class="occupancy-widget-val">
             <span id="sidebarInside">0</span>
-            <small id="sidebarCap">/ 40</small>
+            <small id="sidebarCap">inside</small>
           </div>
           <div class="progress-track">
             <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
@@ -79,6 +96,7 @@
         <div class="home">
           <!-- Sign in: full-screen landing, Google only -->
           <div id="loginFlowCard" class="landing sky-gym no-print">
+            <div class="landing-card">
             <div class="landing-brand">
               <img class="landing-seal" src="/iiitnr-logo.png" alt="IIIT Naya Raipur" width="44" height="44" />
               <span class="landing-brand-text"><strong>IIIT-NR Gym</strong><small>IIIT Naya Raipur</small></span>
@@ -118,9 +136,12 @@
                 Google sign-in isn&rsquo;t set up yet. Add the Firebase details to the server settings first.
               </div>
               <p class="landing-note">Only <strong>@iiitnr.edu.in</strong> accounts<br/><button type="button" id="staffLoginBtn">Staff? Sign in here</button></p>
+              <a id="landingApk" class="landing-apk hidden" href="/app/iiitnr-gym.apk" download="IIITNR-Gym.apk"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Get the Android app</span></a>
+            </div>
             </div>
           </div>
 
+          <div id="noticeSlot" class="no-print"></div>
           <section id="homeStatus" class="hero no-print">
             <span class="hero-rays" aria-hidden="true"></span>
             <div class="hero-copy">
@@ -135,12 +156,13 @@
           <section id="hsYours" class="day no-print hidden" aria-label="Your hours today">
             <div class="day-head"><h3>Your hours</h3><span id="hsYourNote" class="day-note"></span></div>
             <div id="hsYourSlots" class="day-track"></div>
+            <p id="hsDayKey" class="day-key hidden"><span><i></i>Women only</span><span><i class="s"></i>Open to all</span></p>
           </section>
 
           <div class="duo no-print">
             <section class="duo-tile is-peach">
               <h3>Inside now</h3>
-              <p class="duo-num"><strong id="hsInside">0</strong><span id="hsCap">of 40</span></p>
+              <p class="duo-num"><strong id="hsInside">0</strong><span id="hsCap">inside</span></p>
               <span id="hsCrowd" class="duo-note">Quiet</span>
               <span id="duoDisk" class="duo-pal" aria-hidden="true"></span>
             </section>
@@ -159,6 +181,18 @@
             <div id="weekSummaryDots" class="wk-dots"></div>
           </a>
 
+          <section id="buddies" class="buddies no-print hidden" aria-labelledby="buddiesTitle">
+            <div class="bd-head">
+              <div><h3 id="buddiesTitle">Gym buddies</h3><p id="buddiesSub">Ping a friend when you're going</p></div>
+              <button type="button" id="buddyAddBtn" class="bd-add" aria-expanded="false" aria-controls="buddyAddForm"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add</span></button>
+            </div>
+            <form id="buddyAddForm" class="bd-form hidden">
+              <input id="buddyRoll" type="text" inputmode="numeric" maxlength="9" pattern="\d{9}" placeholder="Friend's roll number, like 263200113" aria-label="Friend's roll number" required />
+              <button type="submit">Send request</button>
+            </form>
+            <ul id="buddyList" class="bd-list"></ul>
+          </section>
+
           <section id="installCard" class="install no-print hidden" aria-label="Install the app">
             <img src="/icon-192.png" alt="" width="64" height="64" />
             <div><strong>Keep your pass on your home screen</strong><span>Opens in one tap, right at the gate.</span></div>
@@ -173,41 +207,36 @@
             </div>
             <div id="scheduleGrid" class="schedule-grid"></div>
           </div>
+          <footer class="signoff no-print" id="homeSignoff"><strong>just<br/>one more<br/>rep.</strong><span>Made for IIIT Naya Raipur</span></footer>
         </div>
 
-        <!-- Pass opens in a sheet, not on the home screen -->
-        <div id="passSheet" class="sheet" aria-hidden="true">
-          <div class="sheet-backdrop no-print" data-close></div>
-          <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Your gym pass">
-            <div class="sheet-bar no-print">
-              <span class="sheet-grab"></span>
-              <button type="button" class="sheet-close" data-close aria-label="Close"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <!-- The pass: full screen, made to be read from the other side of a gate -->
+        <div id="passSheet" class="pv" data-state="ready" aria-hidden="true">
+          <div id="gymPassCard" class="pv-in" role="dialog" aria-modal="true" aria-label="Your gym pass">
+            <div class="pv-bar">
+              <span class="pv-org"><img src="/iiitnr-logo.png" alt="" width="40" height="40" /><strong id="passGymName">IIIT-NR Gym</strong></span>
+              <button type="button" id="passMore" class="pv-btn no-print" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg></button>
+              <button type="button" class="pv-btn pv-close no-print" data-close aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             </div>
-            <div id="gymPassCard" class="gym-pass-hero hidden">
-              <svg class="fl-flower" viewBox="0 0 200 200" aria-hidden="true"><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(0 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(45 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(90 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(135 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(180 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(225 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(270 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(315 100 100)"/></svg>
-              <div id="passHeaderStrip" class="pass-header-strip">
-                <div class="pass-brand">
-                  <div class="brand-icon brand-seal"><img src="/iiitnr-logo.png" alt="IIIT Naya Raipur" width="40" height="40" /></div>
-                  <span class="pass-org" id="passGymName">IIIT-NR Gym</span>
-                </div>
-                <span id="passStatusBadge" class="badge badge-green">Active</span>
-              </div>
-              <h3 class="pass-name" id="passStudentName">-</h3>
-              <p class="pass-roll" id="passStudentMeta">-</p>
-              <div class="pass-stage">
-                <span id="passMascot" class="pass-rep no-print"></span>
-                <div class="pass-qr-wrap">
-                  <div id="passQrBox"></div>
-                  <span class="scan-pill">Show this at the gate</span>
+
+            <div class="pv-say" aria-live="polite">
+              <h2 id="passState">Ready to scan</h2>
+              <p id="passStateSub"></p>
+            </div>
+
+            <div class="pv-qr">
+              <div class="pv-card">
+                <span id="passMascot" class="pv-rep no-print" aria-hidden="true"></span>
+                <div id="passQrBox"></div>
+                <p class="pv-clock no-print"><i></i><span id="passClock"></span></p>
+                <div class="pv-tear" aria-hidden="true"></div>
+                <div class="pv-who" id="passWho">
+                  <img id="passPhoto" class="pv-photo hidden" alt="" />
+                  <strong id="passStudentName">-</strong>
+                  <span id="passStudentMeta">-</span>
                 </div>
               </div>
             </div>
-              <div class="pass-actions no-print">
-                <button id="downloadPassBtn" class="btn btn-dark"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Save QR</span></button>
-                <button id="printPassBtn" class="btn btn-ghost"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg><span>Print</span></button>
-              </div>
-              <a href="/profile" id="editProfileLink" class="pass-footer-link no-print hidden">Edit my details</a>
-            <p class="sheet-hint no-print">Turn your screen brightness up for a quicker scan.</p>
           </div>
         </div>
       </main>

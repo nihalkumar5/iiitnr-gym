@@ -1,16 +1,19 @@
 import {
   $,
   api,
+  crowdOf,
   escapeHtml,
   face,
   fmtSpan,
   fmtTime,
+  icon,
+  initials,
   initShell,
   openActionMenu,
   showDialog,
   toast,
-} from "/shared.js?v=21";
-import { mascot, setMood } from "/mascot.js?v=21";
+} from "/shared.js?v=27";
+import { mascot, setMood } from "/mascot.js?v=23";
 
 // One script for the three admin screens: dashboard, members, settings.
 const PAGE = document.body.dataset.page || "admin";
@@ -24,6 +27,7 @@ let unlocked = false;
 
 const { refresh, loadRoleNav } = initShell(PAGE, (snap) => {
   latestSnapshot = snap;
+  renderNoticeAdmin(snap.announcement);
   if (snap.totalStudents !== undefined) {
     setText("admTotalStudents", snap.totalStudents);
     setText("admInside", snap.insideCount);
@@ -43,22 +47,26 @@ function renderDashboard(snap) {
   setText("dashDate", `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]}`);
 
   // How full the gym is right now: one peg per person it can hold
-  const cap = snap.maxCapacity || 40;
+  const crowd = crowdOf(snap);
+  const { cap, n, pct } = crowd;
   const inside = snap.insideList || [];
-  const n = snap.insideCount || 0;
-  const pct = Math.min(100, Math.round((n / cap) * 100));
-  setText("dashCap", `of ${cap} inside`);
+  setText("dashCap", cap ? `of ${cap} inside` : "inside now");
   const t = snap.timing;
   const closed = !t || t.activeSession === "Closed";
   const until = t?.activeRange ? String(t.activeRange).split(/\s*[–-]\s*/).pop() : "";
-  setText("dashHeroSub", n >= cap ? "It's full. No more room." : pct >= 75 ? `Busy, only ${cap - n} spots left` : pct >= 40 ? `Filling up, ${cap - n} spots left` : closed && !n ? "Lights off, all quiet" : `Plenty of room, ${cap - n} spots left`);
+  setText(
+    "dashHeroSub",
+    crowd.full ? "It's full. No more room." : cap && pct >= 75 ? `Busy, only ${crowd.free} spots left` : closed && !n ? "Lights off, all quiet" : cap ? `${pct >= 40 ? "Filling up" : "Plenty of room"}, ${crowd.free} spots left` : n ? `${crowd.busy ? "Busy in there" : "Room for more"}${crowd.staff ? `, ${crowd.staff} staff` : ""}` : "Nobody in yet"
+  );
   setText("dashHeroSession", closed ? "Closed now" : `${t.activeSession === "Mixed" ? "Open to everyone" : `${t.activeSession} hours`}${until ? ` until ${until}` : ""}`);
   if ($("dashPegs")) {
+    // Men and women inside, and a dot for each person (blue men, pink women)
+    const dots = inside.slice(0, 80).map((r) => `<i class="on ${r.gender === "Female" ? "f" : r.gender === "Male" ? "m" : ""}"></i>`);
+    if (cap && cap <= 60) for (let i = dots.length; i < cap; i++) dots.push("<i></i>");
     $("dashPegs").innerHTML =
-      cap <= 60
-        ? Array.from({ length: cap }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")
-        : `<b><i style="width:${pct}%"></i></b>`;
-    const mood = n >= cap ? "sad" : pct >= 75 ? "lift" : closed && !n ? "sleepy" : "happy";
+      `<div class="dsh-split"><span class="m"><b>${crowd.men}</b>${crowd.men === 1 ? "man" : "men"}</span><span class="f"><b>${crowd.women}</b>${crowd.women === 1 ? "woman" : "women"}</span>${crowd.staff ? `<span class="s"><b>${crowd.staff}</b>staff</span>` : ""}</div>` +
+      (cap > 60 ? `<b><i style="width:${pct}%"></i></b>` : dots.join(""));
+    const mood = crowd.full ? "sad" : crowd.busy ? "lift" : closed && !n ? "sleepy" : "happy";
     if (!$("dashRep").firstElementChild) $("dashRep").innerHTML = mascot(mood, { size: 148 });
     else setMood($("dashRep"), mood);
   }
@@ -104,8 +112,109 @@ function renderDashboard(snap) {
           .join("")
       : `<li class="rows-none">Nothing yet. Check-ins show up here.</li>`;
   }
-  if (unlocked) renderTodo();
+  if (unlocked) {
+    renderTodo();
+    renderInsights();
+  }
 }
+
+// ---------- Notice for everyone ----------
+let notice = null;
+function renderNoticeAdmin(a) {
+  if (!$("ntLive")) return;
+  notice = a || null;
+  const editing = document.activeElement === $("ntInput");
+  $("ntLive").classList.toggle("hidden", !notice);
+  if (!editing) $("ntForm").classList.toggle("hidden", Boolean(notice));
+  if (notice) {
+    $("ntText").textContent = notice.text;
+    $("ntWhen").textContent = `Posted ${fmtTime(notice.at)}, ${new Date(String(notice.at).replace(" ", "T")).toDateString() === new Date().toDateString() ? "today" : String(notice.at).slice(0, 10)}`;
+  }
+}
+async function postNotice(text) {
+  try {
+    const res = await api("/api/announcement", { method: "PUT", body: JSON.stringify({ text }) });
+    $("ntInput").value = "";
+    $("ntCount").textContent = "0/240";
+    $("ntInput").blur();
+    renderNoticeAdmin(res.announcement);
+    toast(text ? "Everyone will see it" : "Notice taken down", "ok", text ? "Notice posted" : "Done");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+on("ntInput", "input", () => setText("ntCount", `${$("ntInput").value.length}/240`));
+on("ntForm", "submit", (e) => {
+  e.preventDefault();
+  const text = $("ntInput").value.trim();
+  if (text) postNotice(text);
+});
+on("ntEdit", "click", () => {
+  $("ntInput").value = notice?.text || "";
+  setText("ntCount", `${$("ntInput").value.length}/240`);
+  $("ntForm").classList.remove("hidden");
+  $("ntInput").focus();
+});
+on("ntRemove", "click", async () => {
+  const ok = await showDialog({ title: "Take the notice down?", message: "Members won't see it any more.", icon: "trash", tone: "danger", confirmText: "Take down" });
+  if (ok) postNotice("");
+});
+
+// ---------- This week / this month ----------
+let insRange = "week";
+let insAt = 0;
+const DAY3 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const hourLabel = (h) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+function delta(now, before) {
+  if (!before) return now ? `<em class="up">New</em>` : "";
+  const pct = Math.round(((now - before) / before) * 100);
+  if (!pct) return `<em>Same as last ${insRange}</em>`;
+  return `<em class="${pct > 0 ? "up" : "down"}">${pct > 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs last ${insRange}</em>`;
+}
+async function renderInsights(force = false) {
+  const body = $("insBody");
+  if (!body || (!force && Date.now() - insAt < 30000)) return;
+  insAt = Date.now();
+  let d;
+  try {
+    d = await api(`/api/insights?range=${insRange}`);
+  } catch {
+    body.innerHTML = `<p class="ins-wait">Couldn't load this right now.</p>`;
+    return;
+  }
+  const maxDay = Math.max(1, ...d.byWeekday);
+  const busiest = d.byWeekday.indexOf(Math.max(...d.byWeekday));
+  const split = d.men + d.women;
+  const menPct = split ? Math.round((d.men / split) * 100) : 50;
+  body.innerHTML = `
+    <div class="ins-stats">
+      <div class="ins-stat"><strong>${d.visits}</strong><span>visits</span>${delta(d.visits, d.prevVisits)}</div>
+      <div class="ins-stat"><strong>${d.members}</strong><span>people came</span>${delta(d.members, d.prevMembers)}</div>
+      <div class="ins-stat"><strong>${fmtSpan(d.avgMinutes)}</strong><span>a visit, on average</span></div>
+      <div class="ins-stat"><strong>${d.newMembers}</strong><span>new ${d.newMembers === 1 ? "member" : "members"}</span>${d.newNames.length ? `<em>${d.newNames.map(escapeHtml).join(", ")}${d.newMembers > d.newNames.length ? "…" : ""}</em>` : ""}</div>
+    </div>
+    <div class="ins-days">
+      <span class="ins-k">${d.visits ? `Busiest day: <b>${DAY3[busiest]}</b>${d.peakHour != null ? ` · busiest hour: <b>${hourLabel(d.peakHour)}</b>` : ""}` : "No visits yet"}</span>
+      <div class="ins-bars">${d.byWeekday
+        .map((n, i) => `<div class="${i === busiest && n ? "top" : ""}" title="${DAY3[i]}: ${n} ${n === 1 ? "visit" : "visits"}"><span>${n || ""}</span><i style="height:${n ? Math.max(10, Math.round((n / maxDay) * 100)) : 0}%"></i><em>${DAY3[i][0]}</em></div>`)
+        .join("")}</div>
+    </div>
+    <div class="ins-split">
+      <span class="ins-k">Men and women</span>
+      <div class="ins-splitbar"><i class="m" style="width:${menPct}%"></i><i class="f" style="width:${100 - menPct}%"></i></div>
+      <div class="ins-legend"><span><b class="m"></b>${d.men} men</span><span><b class="f"></b>${d.women} women</span></div>
+    </div>
+    ${d.regulars.length ? `<div class="ins-regs"><span class="ins-k">Regulars</span><ol>${d.regulars
+      .map((r, i) => `<li><span class="ins-rank">${i + 1}</span><a href="/members?open=${r.id}">${escapeHtml(r.name)}</a><b>${r.days} ${r.days === 1 ? "day" : "days"}</b></li>`)
+      .join("")}</ol></div>` : ""}`;
+}
+document.querySelectorAll(".ins-tabs [data-range]").forEach((b) =>
+  b.addEventListener("click", () => {
+    insRange = b.dataset.range;
+    document.querySelectorAll(".ins-tabs [data-range]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    renderInsights(true);
+  })
+);
 
 // Things only an admin can fix: members who can't get in because their hours aren't set
 let todoAt = 0;
@@ -259,7 +368,7 @@ async function renderAdminView() {
     const snap = latestSnapshot || (await api("/api/status").catch(() => null));
     if (snap) {
       $("setGymName").value = snap.gymName;
-      $("setMaxCap").value = snap.maxCapacity;
+      $("setMaxCap").value = snap.maxCapacity > 0 ? snap.maxCapacity : "";
       if (snap.timing) {
         $("setMaleSlots").value = snap.timing.maleSlotsRaw || "";
         $("setFemaleSlots").value = snap.timing.femaleSlotsRaw || "";
@@ -278,6 +387,8 @@ async function renderAdminView() {
 
   if (PAGE === "members") {
     await loadAdminStudents();
+    const openId = Number(new URLSearchParams(location.search).get("open"));
+    if (openId) openMember(openId);
     if (window.location.hash === "#add") {
       openAdd(true);
     }
@@ -289,7 +400,8 @@ const FILTERS = [
   ["all", "Everyone", () => true],
   ["inside", "Inside", (m) => m.is_inside],
   ["nohours", "No hours set", (m) => !m.gender && (m.role || "student") === "student"],
-  ["staff", "Staff", (m) => (m.role || "student") !== "student"],
+  ["gymstaff", "Staff", (m) => m.member_type === "staff" && (m.role || "student") === "student"],
+  ["team", "Gate & admins", (m) => (m.role || "student") !== "student"],
   ["banned", "Banned", (m) => m.is_banned],
 ];
 let showing = new URLSearchParams(location.search).get("show") || "all";
@@ -312,8 +424,15 @@ async function loadAdminStudents() {
   }
 }
 
+let renderLater = false;
 function renderMembers() {
   const list = $("memberList");
+  // Someone checking in redraws this list; not while a menu in it is open
+  if (document.activeElement?.matches?.("#memberList select")) {
+    renderLater = true;
+    return;
+  }
+  renderLater = false;
   $("memberFilters").innerHTML = FILTERS.map(([key, label, test]) => {
     const n = members.filter(test).length;
     return key === "all" || n || key === showing ? `<button type="button" data-show="${key}" class="${key === showing ? "on" : ""}" aria-pressed="${key === showing}">${label} <span>${n}</span></button>` : "";
@@ -328,20 +447,21 @@ function renderMembers() {
   list.innerHTML = rows
     .map((m) => {
       const name = escapeHtml(m.name);
-      const tag = m.is_banned ? `<b class="tag banned">Banned</b>` : m.is_inside ? `<b class="tag inside">Inside</b>` : "";
-      return `<li class="${m.is_banned ? "is-banned" : ""}">
-        <div class="mb-top">${face(m.name)}
-          <div class="who"><strong>${name}</strong><span>${guard(m) ? escapeHtml(m.email || "") : `${escapeHtml(m.roll_no)}${m.branch ? ` · ${escapeHtml(m.branch)}` : ""}`}</span>
+      const tag = m.is_banned ? `<b class="tag banned">Banned</b>` : m.is_inside ? `<b class="tag inside">Inside</b>` : m.member_type === "staff" && !guard(m) ? `<b class="tag staff">Staff</b>` : "";
+      return `<li class="${m.is_banned ? "is-banned" : ""}" data-id="${m.id}">
+        <div class="mb-top">${face(m.name, m.has_photo ? `/api/students/${m.id}/photo?v=${encodeURIComponent(m.photo_v)}` : "")}
+          <div class="who"><strong>${name}</strong><span>${guard(m) || m.member_type === "staff" ? escapeHtml(m.email || "") : `${/^\d{9}$/.test(m.roll_no) ? escapeHtml(m.roll_no) : "Roll number not set"}${m.branch ? ` · ${escapeHtml(m.branch)}` : ""}`}</span>
             <span>${guard(m) ? "Lets people in" : `${m.total_visits} ${Number(m.total_visits) === 1 ? "visit" : "visits"}`}${m.is_banned && m.ban_reason ? ` · ${escapeHtml(m.ban_reason)}` : ""}</span></div>
           ${tag}
           <button type="button" class="dots-btn" aria-label="More actions for ${name}" aria-haspopup="menu" aria-expanded="false"
-            data-id="${m.id}" data-name="${name}" data-roll="${escapeHtml(m.roll_no)}" data-role="${escapeHtml(m.role || "student")}" data-banned="${m.is_banned ? 1 : 0}">
+            data-id="${m.id}" data-name="${name}" data-roll="${escapeHtml(m.roll_no)}" data-role="${escapeHtml(m.role || "student")}" data-type="${m.member_type === "staff" ? "staff" : "student"}" data-banned="${m.is_banned ? 1 : 0}">
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg>
           </button></div>
         <div class="mb-sets ${guard(m) ? "one" : ""}">
           <label class="${m.gender || (m.role || "student") !== "student" ? "" : "need"} ${guard(m) ? "hidden" : ""}"><span>Hours</span><select data-set="gender" data-id="${m.id}" aria-label="Gym hours for ${name}">${opts([["", "Not set"], ["Male", "Male"], ["Female", "Female"]], m.gender || "")}</select></label>
-          <label class="${(m.role || "student") === "student" ? "" : "staff"}"><span>Role</span><select data-set="role" data-id="${m.id}" aria-label="Role for ${name}">${opts([["student", "Student"], ["gatekeeper", "Gatekeeper"], ["admin", "Admin"]], m.role || "student")}</select></label>
+          <label class="${(m.role || "student") === "student" ? "" : "staff"}"><span>Role</span><select data-set="role" data-id="${m.id}" ${m.locked ? "disabled" : ""} aria-label="Role for ${name}">${opts([["student", "Student"], ["gatekeeper", "Gatekeeper"], ["admin", "Admin"]], m.role || "student")}</select></label>
         </div>
+        ${m.locked ? `<p class="mb-note">${m.locked === "self" ? "This is you. Another admin can change your role." : "Always an admin: this email is on the list in Settings."}</p>` : ""}
       </li>`;
     })
     .join("");
@@ -353,9 +473,14 @@ on("memberFilters", "click", (e) => {
   showing = b.dataset.show;
   renderMembers();
 });
+on("memberList", "focusout", () => {
+  if (renderLater) setTimeout(renderMembers, 0);
+});
 on("memberList", "change", (e) => {
   const sel = e.target.closest("[data-set]");
   if (!sel) return;
+  sel.blur();
+  sel.disabled = true; // until the server has answered
   (sel.dataset.set === "role" ? changeRole : changeGender)(Number(sel.dataset.id), sel.value);
 });
 
@@ -390,6 +515,16 @@ addRole?.addEventListener("change", fitAddForm);
 on("addToggle", "click", () => openAdd($("add").classList.contains("hidden")));
 on("addClose", "click", () => openAdd(false));
 
+async function setMemberType(id, name, member_type) {
+  try {
+    await api(`/api/students/${id}`, { method: "PATCH", body: JSON.stringify({ member_type }) });
+    toast(`${name} is now ${member_type === "staff" ? "staff" : "a student"}`);
+    await Promise.all([loadAdminStudents(), refresh()]);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
 async function changeGender(id, gender) {
   try {
     await api(`/api/students/${id}`, { method: "PATCH", body: JSON.stringify({ gender }) });
@@ -402,9 +537,19 @@ async function changeGender(id, gender) {
 }
 
 async function changeRole(id, role) {
+  const name = members.find((m) => m.id === id)?.name || "this person";
+  if (role === "admin") {
+    const ok = await showDialog({
+      title: `Make ${name} an admin?`,
+      message: "Admins can change members, hours and settings.",
+      icon: "shield",
+      confirmText: "Make admin",
+    });
+    if (!ok) return renderMembers();
+  }
   try {
     await api(`/api/students/${id}`, { method: "PATCH", body: JSON.stringify({ role }) });
-    toast(`Role changed to ${role[0].toUpperCase()}${role.slice(1)}`);
+    toast(`${name} is now ${role === "admin" ? "an admin" : `a ${role}`}`);
     await Promise.all([loadAdminStudents(), loadRoleNav(), refresh()]);
   } catch (err) {
     toast(err.message, "error");
@@ -469,14 +614,138 @@ async function deleteStudent(id, name, rollNo) {
   }
 }
 
+// ---------- One member, in full ----------
+let openMemberId = null;
+const fmtDay = (iso) => {
+  const d = new Date(String(iso).replace(" ", "T"));
+  return `${d.getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]}`;
+};
+const GOALS = { strength: "Get stronger", muscle: "Build muscle", fat_loss: "Lose fat", fitness: "Stay fit", endurance: "Endurance" };
+async function openMember(id) {
+  openMemberId = id;
+  const sheet = $("memberSheet");
+  const panel = $("mdPanel");
+  sheet.classList.remove("hidden");
+  document.documentElement.classList.add("ob-lock");
+  requestAnimationFrame(() => sheet.classList.add("open"));
+  panel.innerHTML = `<div class="md-loading">${mascot("curious", { size: 120 })}<span>Loading…</span></div>`;
+  let d;
+  try {
+    d = await api(`/api/students/${id}/details`);
+  } catch (err) {
+    panel.innerHTML = `<div class="md-loading"><span>${escapeHtml(err.message)}</span><button type="button" class="md-btn" data-md-close>Close</button></div>`;
+    return;
+  }
+  if (openMemberId !== id) return;
+  const m = d.member;
+  const s = d.stats;
+  const staff = m.member_type === "staff";
+  const guard = m.role === "gatekeeper";
+  const name = escapeHtml(m.name);
+  // This week, Monday first
+  const trained = new Set(d.days.map((x) => x.date));
+  const today = new Date();
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const pad = (n) => String(n).padStart(2, "0");
+  const week = ["M", "T", "W", "T", "F", "S", "S"]
+    .map((l, i) => {
+      const x = new Date(monday);
+      x.setDate(monday.getDate() + i);
+      const key = `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+      return `<span class="${trained.has(key) ? "on" : ""} ${x.toDateString() === today.toDateString() ? "today" : ""}">${l}</span>`;
+    })
+    .join("");
+  const tags = [
+    m.is_banned ? `<b class="tag banned">Banned</b>` : "",
+    s.isInside ? `<b class="tag inside">Inside now</b>` : "",
+    staff ? `<b class="tag staff">Staff</b>` : "",
+    m.role !== "student" ? `<b class="tag role">${m.role === "admin" ? "Admin" : "Gatekeeper"}</b>` : "",
+  ].join("");
+  const visits = d.visits
+    .map((v) => {
+      const out = v.exit_time;
+      const why = v.exit_method === "AUTO" ? "forgot to scan out" : v.exit_method === "CLOSE" ? "gym closed" : out && (v.duration_minutes || 0) < 2 ? "double scan" : "";
+      return `<li><div><strong>${fmtDay(v.entry_time)}</strong><span>${escapeHtml(fmtTime(v.entry_time))}${out ? ` – ${escapeHtml(fmtTime(out))}` : ""}${why ? ` · ${why}` : ""}</span></div><em class="${out ? "" : "in"}">${out ? fmtSpan(v.duration_minutes ?? 0) : "Inside"}</em></li>`;
+    })
+    .join("");
+  const row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  const days = String(m.training_days || "").split(",").filter(Boolean).map((n) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][n - 1]).join(", ");
+  panel.innerHTML = `
+    <div class="md-top">
+      <button type="button" class="md-x" data-md-close aria-label="Close">${icon("x")}</button>
+    </div>
+    <div class="md-hero">
+      <span class="md-face">${m.photo ? `<img src="${escapeHtml(m.photo)}" alt="" />` : escapeHtml(initials(m.name))}</span>
+      <h2 id="mdName">${name}</h2>
+      <p>${guard || staff ? escapeHtml(m.email || "") : `${escapeHtml(m.roll_no)}${m.branch ? ` · ${escapeHtml(m.branch)}` : ""}`}</p>
+      <div class="md-tags">${tags}</div>
+    </div>
+    ${guard ? "" : `
+    <div class="md-stats">
+      <div><strong>${s.totalDays}</strong><span>days trained</span></div>
+      <div><strong>${s.currentStreak}</strong><span>day streak</span></div>
+      <div><strong>${fmtSpan(s.totalMinutes)}</strong><span>in the gym</span></div>
+      <div><strong>${fmtSpan(s.avgMinutes)}</strong><span>a visit</span></div>
+    </div>
+    <div class="md-week"><span class="md-k">This week · ${s.thisWeekDays} of ${s.weeklyTarget || 3} days</span><div>${week}</div></div>`}
+    <dl class="md-info">
+      ${row("Email", escapeHtml(m.email || "–"))}
+      ${row("Phone", escapeHtml(m.phone || "Not added"))}
+      ${guard ? "" : row("Hours", escapeHtml(m.gender || "Not set"))}
+      ${guard ? "" : row("Gym days", escapeHtml(days || "Not chosen"))}
+      ${guard || !m.goal ? "" : row("Goal", escapeHtml(GOALS[m.goal] || m.goal))}
+      ${row("Last visit", d.lastVisit ? `${fmtDay(d.lastVisit)}, ${escapeHtml(fmtTime(d.lastVisit))}` : "Never")}
+      ${row("Joined", m.created_at ? fmtDay(m.created_at) : "–")}
+      ${m.is_banned && m.ban_reason ? row("Ban reason", escapeHtml(m.ban_reason)) : ""}
+    </dl>
+    ${guard ? "" : `<h3 class="md-h">Recent visits</h3>${visits ? `<ul class="md-visits">${visits}</ul>` : `<p class="md-none">No visits yet.</p>`}`}
+    <div class="md-actions">
+      ${guard ? "" : `<a class="md-btn" href="/?roll=${encodeURIComponent(m.roll_no)}">${icon("pass")}<span>View pass</span></a>`}
+      <button type="button" class="md-btn" data-md-ban>${icon(m.is_banned ? "unlock" : "ban")}<span>${m.is_banned ? "Unban" : "Ban"}</span></button>
+      ${m.locked === "self" ? "" : `<button type="button" class="md-btn danger" data-md-delete>${icon("trash")}<span>Delete</span></button>`}
+    </div>`;
+  panel.querySelector("[data-md-ban]")?.addEventListener("click", async () => {
+    await toggleBan(m.id, m.name, Boolean(m.is_banned));
+    if (openMemberId === m.id) openMember(m.id);
+  });
+  panel.querySelector("[data-md-delete]")?.addEventListener("click", async () => {
+    await deleteStudent(m.id, m.name, m.roll_no);
+    if (!members.some((x) => x.id === m.id)) closeMember();
+  });
+}
+function closeMember() {
+  openMemberId = null;
+  const sheet = $("memberSheet");
+  if (!sheet || sheet.classList.contains("hidden")) return;
+  sheet.classList.remove("open");
+  document.documentElement.classList.remove("ob-lock");
+  setTimeout(() => sheet.classList.add("hidden"), 260);
+}
+$("memberSheet")?.addEventListener("click", (e) => {
+  if (e.target.closest("[data-md-close]")) closeMember();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeMember();
+});
+// Tap a member's face or name to open them
+$("memberList")?.addEventListener("click", (e) => {
+  if (e.target.closest("button, select, label, a")) return;
+  const li = e.target.closest("li[data-id]");
+  if (li) openMember(Number(li.dataset.id));
+});
+
 // Three-dot menu on each member row
 $("memberList")?.addEventListener("click", (e) => {
   const btn = e.target.closest(".dots-btn");
   if (!btn) return;
-  const { id, name, roll, role, banned } = btn.dataset;
+  const { id, name, roll, role, banned, type } = btn.dataset;
   const isBanned = banned === "1";
+  const toType = type === "staff" ? "student" : "staff";
   openActionMenu(btn, [
+    { label: "See details", icon: "user", onClick: () => openMember(Number(id)) },
     ...(role === "gatekeeper" ? [] : [{ label: "View pass", icon: "pass", href: `/?roll=${encodeURIComponent(roll)}` }]),
+    ...(role === "gatekeeper" ? [] : [{ label: toType === "staff" ? "Mark as staff" : "Mark as student", icon: "user", onClick: () => setMemberType(Number(id), name, toType) }]),
     {
       label: isBanned ? "Unban" : "Ban",
       icon: isBanned ? "unlock" : "ban",
@@ -500,7 +769,7 @@ on("adminAddStudentForm", "submit", async (e) => {
     form.reset();
     fitAddForm();
     openAdd(false);
-    toast(`${res.student.name} can sign in now`);
+    toast(res.existed ? `${res.student.name} is now ${res.student.role === "admin" ? "an admin" : "a gatekeeper"}` : `${res.student.name} can sign in now`);
     await Promise.all([loadAdminStudents(), refresh()]);
   } catch (err) {
     msg.className = "error-text";
@@ -518,7 +787,7 @@ on("adminSettingsForm", "submit", async (e) => {
     return;
   }
   const gymName = $("setGymName").value.trim();
-  const maxCapacity = Number($("setMaxCap").value);
+  const maxCapacity = Number($("setMaxCap").value) || 0;
   const firebaseApiKey = $("setFbApiKey").value.trim();
   const firebaseAuthDomain = $("setFbAuthDomain").value.trim();
   const firebaseProjectId = $("setFbProjectId").value.trim();

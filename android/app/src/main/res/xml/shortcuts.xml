@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="pass" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/my_pass">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.iiitnr.gym" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" android:data="https://iiitnr-gym.vercel.app/?view=pass" />
+    </shortcut>
+    <shortcut android:shortcutId="progress" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/progress">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.iiitnr.gym" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" android:data="https://iiitnr-gym.vercel.app/progress" />
+    </shortcut>
+</shortcuts>

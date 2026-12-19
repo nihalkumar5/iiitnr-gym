@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -14,9 +15,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Profile</title>
-  <link rel="stylesheet" href="/styles.css?v=25" />
+  <script>
+    (function (d) {
+      try {
+        var t = localStorage.getItem("theme") || "auto";
+        if (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) d.dataset.theme = "dark";
+      } catch (e) {}
+    })(document.documentElement);
+  </script>
+  <link rel="stylesheet" href="/styles.css?v=77" />
   <script src="/vendor/qrcode.min.js" defer></script>
-  <script type="module" src="/profile.js?v=22"></script>
+  <script type="module" src="/profile.js?v=27"></script>
 </head>
 <body data-page="profile">
   <div class="app-shell">
@@ -40,7 +49,7 @@
           </div>
           <div class="occupancy-widget-val">
             <span id="sidebarInside">0</span>
-            <small id="sidebarCap">/ 40</small>
+            <small id="sidebarCap">inside</small>
           </div>
           <div class="progress-track">
             <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
@@ -98,23 +107,40 @@
                 <span id="idCardRolePill" class="id-role">Student</span>
               </div>
               <div class="id-person">
-                <div class="id-card-name" id="idCardName">-</div>
-                <div class="id-roll" id="idCardRoll">-</div>
-              </div>
-              <span id="idCardRep" class="id-rep"></span>
-              <div class="id-panel">
-                <div class="id-card-qr" id="idCardQrBox"></div>
-                <div class="id-face-meta">
-                  <div><span class="id-k">Branch</span><span class="id-v" id="idCardBranch">-</span></div>
-                  <div><span class="id-k">Hours</span><span class="id-v" id="idCardGender">-</span></div>
-                  <div class="id-wide"><span class="id-k">You can come at</span><span class="id-v" id="idCardSlots">-</span></div>
+                <span id="idCardRep" class="id-rep"></span>
+                <div class="id-who">
+                  <div class="id-card-name" id="idCardName">-</div>
+                  <div class="id-roll" id="idCardRoll">-</div>
+                  <div class="id-chips">
+                    <span class="id-chip"><small>Branch</small><b id="idCardBranch">-</b></span>
+                    <span class="id-chip"><small>Hours</small><b id="idCardGender">-</b></span>
+                  </div>
                 </div>
               </div>
+              <div class="id-panel">
+                <button type="button" class="id-card-qr" id="idCardQrBox" aria-label="Show QR code big"></button>
+                <div class="id-face-meta">
+                  <span class="id-k">You can come at</span>
+                  <span class="id-v" id="idCardSlots">-</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="photo-row no-print">
+              <span id="profilePhoto" class="photo-big" aria-hidden="true"></span>
+              <div class="photo-text"><strong>Profile photo</strong><span>Shows on your pass and ID card.</span></div>
+              <div class="photo-actions">
+                <button type="button" id="photoBtn" class="btn btn-dark btn-sm">Add photo</button>
+                <button type="button" id="photoRemove" class="btn btn-ghost btn-sm hidden">Remove</button>
+              </div>
+              <input type="file" id="photoInput" accept="image/*" hidden />
             </div>
 
             <dl class="id-details">
               <div><dt>Email</dt><dd id="idCardEmail">-</dd></div>
               <div><dt>Phone</dt><dd id="idCardPhone">-</dd></div>
+              <div><dt>Gym days</dt><dd id="idCardDays">-</dd></div>
+              <button type="button" id="editOpen" class="no-print" aria-expanded="false" aria-controls="profileEditCard"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.500 6.500 4 4"/></svg><span>Edit details</span></button>
             </dl>
 
             <div class="id-card-footer no-print">
@@ -123,15 +149,36 @@
             </div>
           </section>
 
+          <section class="app-prefs no-print" aria-label="App settings">
+            <div class="fl-card pref-card">
+              <h3 class="fl-formtitle">Appearance</h3>
+              <p class="fl-formsub">Only for this device</p>
+              <div data-theme-cards></div>
+            </div>
+            <div class="fl-card pref-card">
+              <h3 class="fl-formtitle">Notifications</h3>
+              <p class="fl-formsub">Pings from friends, and when the gate checks you in</p>
+              <div data-notify-settings></div>
+            </div>
+          </section>
+
           <div id="profileEditCard" class="fl-card no-print hidden">
-            <h3 class="fl-formtitle">Edit details</h3>
+            <div class="mb-addhead"><h3 class="fl-formtitle">Edit details</h3><button type="button" id="editClose">Cancel</button></div>
             <p id="verifiedEmailBadge" class="fl-formsub">-</p>
 
             <form id="registerForm" class="stack-form">
               <label>Full name
                 <input type="text" name="name" placeholder="Your full name" required />
               </label>
-              <div class="form-row">
+              <div>
+                <span class="field-label" style="margin-bottom:8px">I am</span>
+                <div class="gender-toggle" id="typeToggle">
+                  <button type="button" class="gender-opt" data-type="student"><span>Student</span><span class="radio"></span></button>
+                  <button type="button" class="gender-opt" data-type="staff"><span>Staff</span><span class="radio"></span></button>
+                </div>
+                <input type="hidden" name="member_type" id="regTypeInput" value="student" />
+              </div>
+              <div class="form-row" id="studentOnlyRow">
                 <label>Roll number
                   <input type="text" name="roll_no" inputmode="numeric" maxlength="9" pattern="\d{9}" title="9 digits, like 263200113" placeholder="263200113" required />
                 </label>
@@ -164,7 +211,9 @@
               <div id="registerMessage" class="hidden"></div>
             </form>
           </div>
+          <footer class="signoff no-print"><strong>strong<br/>starts<br/>here.</strong><span>Made for IIIT Naya Raipur</span></footer>
         </div>
+          <button type="button" class="signout-row no-print" data-signout><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg><span>Sign out</span></button>
       </main>
     </div>
   </div>

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -14,8 +15,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Members</title>
-  <link rel="stylesheet" href="/styles.css?v=25" />
-  <script type="module" src="/admin.js?v=22"></script>
+  <script>
+    (function (d) {
+      try {
+        var t = localStorage.getItem("theme") || "auto";
+        if (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) d.dataset.theme = "dark";
+      } catch (e) {}
+    })(document.documentElement);
+  </script>
+  <link rel="stylesheet" href="/styles.css?v=77" />
+  <script type="module" src="/admin.js?v=26"></script>
 </head>
 <body data-page="members">
   <div class="app-shell">
@@ -39,7 +48,7 @@
           </div>
           <div class="occupancy-widget-val">
             <span id="sidebarInside">0</span>
-            <small id="sidebarCap">/ 40</small>
+            <small id="sidebarCap">inside</small>
           </div>
           <div class="progress-track">
             <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
@@ -94,7 +103,7 @@
               </label>
               <div class="form-row for-student">
                 <label>Roll number
-                  <input type="text" name="roll_no" placeholder="263200113" inputmode="numeric" required />
+                  <input type="text" name="roll_no" placeholder="263200113" inputmode="numeric" maxlength="9" pattern="\d{9}" title="9 digits, like 263200113" required />
                 </label>
                 <label>Branch
                   <input type="text" name="branch" placeholder="CSE, ECE or DSAI" />
@@ -119,6 +128,10 @@
           <input type="search" id="adminStudentSearch" class="lv-search" placeholder="Search name or roll number" aria-label="Search name or roll number" />
           <div id="memberFilters" class="chips" role="group" aria-label="Show"></div>
           <ul id="memberList" class="mb-list"></ul>
+          <div id="memberSheet" class="md hidden" role="dialog" aria-modal="true" aria-labelledby="mdName">
+            <div class="md-backdrop" data-md-close></div>
+            <div class="md-panel" id="mdPanel"></div>
+          </div>
         </div>
       </main>
     </div>
