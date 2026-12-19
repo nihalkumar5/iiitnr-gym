@@ -7361,3 +7361,27 @@ html[data-theme="dark"] .home #loginFlowCard.landing.sky-gym { background: #1416
 html[data-theme="dark"] .landing-poster .lp-now { background: #14161d; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
 html[data-theme="dark"] .signoff { color: #565c6e; }
 html[data-theme="dark"] .signoff span { color: #8c93a8; }
+
+/* Atmospheric ambient gradient canvas in dark mode */
+@media screen {
+  html[data-theme="dark"],
+  html[data-theme="dark"] body:not(.is-landing) {
+    background-color: #08090d;
+    background-image:
+      radial-gradient(80% 48% at 78% -6%, rgba(168, 224, 58, 0.13) 0%, transparent 62%),
+      radial-gradient(70% 52% at 10% 18%, rgba(92, 120, 255, 0.11) 0%, transparent 64%),
+      radial-gradient(85% 48% at 86% 96%, rgba(45, 165, 115, 0.07) 0%, transparent 60%),
+      linear-gradient(180deg, #0e1118 0%, #090b10 52%, #06070b 100%);
+    background-attachment: fixed;
+  }
+  html[data-theme="dark"][data-look="her"],
+  html[data-theme="dark"][data-look="her"] body:not(.is-landing) {
+    background-image:
+      radial-gradient(80% 48% at 78% -6%, rgba(255, 145, 204, 0.13) 0%, transparent 62%),
+      radial-gradient(70% 52% at 10% 18%, rgba(155, 104, 255, 0.12) 0%, transparent 64%),
+      radial-gradient(85% 48% at 86% 96%, rgba(190, 95, 175, 0.07) 0%, transparent 60%),
+      linear-gradient(180deg, #110c15 0%, #090a10 52%, #06070b 100%);
+  }
+  html[data-theme="dark"] body:not(.is-landing) .main-area { background: transparent; }
+  html[data-theme="dark"] .sidebar { background: rgba(13, 15, 21, 0.78); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+}
