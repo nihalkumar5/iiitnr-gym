@@ -1057,7 +1057,7 @@ async function handleApi(req, res, url) {
         return sendJson(res, 400, { error: "That's your own email. Ask another admin to change your role." });
       }
       if (role !== "admin" && me.settings.adminEmails.includes(email)) {
-        return sendJson(res, 400, { error: "This email is on the admin list. Remove it in Settings first." });
+        return sendJson(res, 400, { error: "This email is on the admin list, so it's always an admin. Take it off the list in Settings, or in the server's ADMIN_EMAILS." });
       }
       const updated = await store.updateStudent(emailTaken.id, { role });
       await broadcastUpdate("student-updated");
@@ -1377,7 +1377,7 @@ async function handleApi(req, res, url) {
       }
       const email = String(student.email || "").toLowerCase();
       if (nextRole !== "admin" && me.settings.adminEmails.includes(email)) {
-        return sendJson(res, 400, { error: "This email is on the admin list. Remove it in Settings first." });
+        return sendJson(res, 400, { error: "This email is on the admin list, so it's always an admin. Take it off the list in Settings, or in the server's ADMIN_EMAILS." });
       }
       if (nextRole === "student" && !isAllowedCollegeEmail(email)) {
         return sendJson(res, 400, { error: `Students need an @${ALLOWED_DOMAIN} email, so this account can't be one.` });
