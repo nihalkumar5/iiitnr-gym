@@ -7019,3 +7019,34 @@ html[data-theme="dark"] .ob-side i { background: rgba(255, 255, 255, 0.1); }
   .pf-none h3 { font-size: 2.7rem; max-width: 11ch; }
 }
 @media (min-width: 1240px) { body[data-page="profile"] .student-flow-wrap { grid-template-columns: 440px minmax(0, 1fr); } }
+
+/* ============ Set your photo: the preview ============ */
+.ph { overflow-y: auto; }
+.ph-panel { margin: auto; padding: 28px 22px 22px; }
+.ph-panel .dlg-msg { margin-top: 7px; }
+.ph-x { position: absolute; right: 10px; top: 10px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: inherit; cursor: pointer; }
+.ph-x .ico { width: 22px; height: 22px; }
+.ph-stage { position: relative; width: min(300px, 100%, 46dvh); aspect-ratio: 1; margin: 20px auto 0; overflow: hidden; border-radius: 28px; background: #1c1917; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ph-stage.moving { cursor: grabbing; }
+.ph-stage img { position: absolute; left: 50%; top: 50%; max-width: none; pointer-events: none; -webkit-user-drag: none; }
+/* the circle is exactly what gets saved; the rest is dimmed */
+.ph-ring { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 200px rgba(20, 18, 16, 0.62), inset 0 0 0 3px #fff; pointer-events: none; transition: box-shadow 0.25s; }
+.ph-stage.moving .ph-ring { box-shadow: 0 0 0 200px rgba(20, 18, 16, 0.38), inset 0 0 0 3px #cbf266; }
+.ph-stage:focus-visible { outline: 3px solid #7ea81a; outline-offset: 3px; }
+.ph-zoom { display: flex; flex-direction: row; align-items: center; gap: 14px; width: min(300px, 100%); margin: 16px auto 0; }
+.ph-small, .ph-big { flex: none; border-radius: 50%; background: currentColor; opacity: 0.45; }
+.ph-small { width: 8px; height: 8px; }
+.ph-big { width: 17px; height: 17px; }
+.ph-zoom input { --at: 0%; flex: 1; min-width: 0; height: 44px; margin: 0; padding: 0; border: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.ph-zoom input::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--ink) var(--at), rgba(128, 120, 112, 0.28) var(--at)); }
+.ph-zoom input::-moz-range-track { height: 6px; border-radius: 6px; background: rgba(128, 120, 112, 0.28); }
+.ph-zoom input::-moz-range-progress { height: 6px; border-radius: 6px; background: var(--ink); }
+.ph-zoom input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border: 3px solid var(--ink); border-radius: 50%; background: #cbf266; }
+.ph-zoom input::-moz-range-thumb { width: 20px; height: 20px; border: 3px solid var(--ink); border-radius: 50%; background: #cbf266; }
+.ph-zoom input:focus-visible { outline: 3px solid #7ea81a; outline-offset: -4px; border-radius: 99px; }
+.ph-err { margin: 0; font: 600 0.92rem/1.35 var(--fl-font); color: #b3261e; }
+.ph-err:not(:empty) { margin-top: 8px; }
+html[data-theme="dark"] .ph-err { color: #ffb0a8; }
+.ph-panel .dlg-actions { margin-top: 14px; }
+.ph-panel .dlg-actions .btn { padding: 0 10px; white-space: nowrap; }
+.ph.saving :is(.ph-stage, .ph-zoom, .ph-other, .ph-x) { opacity: 0.5; pointer-events: none; }
