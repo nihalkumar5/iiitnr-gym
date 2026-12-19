@@ -4652,7 +4652,6 @@ html:has(body.is-landing) { overflow: hidden; }
 }
 .landing-copy p { margin: 14px auto 0; max-width: 31ch; font-size: 1.02rem; font-weight: 500; letter-spacing: -0.005em; line-height: 1.5; color: var(--ink-3); }
 
-.landing-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 30px; animation: obIn 0.7s var(--ease) 0.28s both; }
 .landing-google {
   display: flex;
   align-items: center;
@@ -5170,11 +5169,6 @@ body:is([data-page="home"], [data-page="progress"], [data-page="profile"], [data
 }
 
 /* Sign-in: Rep in the middle, Disk and Sip on either side */
-#loginMascot { position: relative; width: 190px; }
-#loginMascot .mascot { position: absolute; bottom: 0; }
-#loginMascot .mascot:nth-child(1) { right: 138px; }
-#loginMascot .mascot:nth-child(2) { left: 138px; }
-#loginMascot .mascot:nth-child(3) { position: relative; z-index: 1; }
 /* Desktop sign-in: the cloud bank runs the full width of the window */
 @media (min-width: 700px) {
   .landing-hero .cloud-bank { width: 100vw; height: 200px; }
@@ -5776,14 +5770,6 @@ html[data-look="her"] .ob { --ob-tint: #ffc4e4; --cloud-back: #ffe6f4; }
 .mb-sets label.hidden { display: none; }
 
 /* ============ STUDENT FLOW: sign-in, pass reveal, scan moment ============ */
-.landing.sky-gym { --sky1: #cbf266; --sky2: #dcf893; --sky3: #f4fddb; --sun1: rgba(255, 255, 255, 0.75); --sun2: rgba(255, 255, 255, 0.3); --cloud-back: #effcd0; --deco: #a5d42f; --deco-2: #ffffff; --accent: #1c1917; --accent-deep: #55700c; font-family: var(--fl-font); }
-.landing.sky-gym .landing-brand-text strong, .landing.sky-gym .landing-google { font-family: var(--fl-font); }
-.landing.sky-gym .landing-copy h1 { font: 800 clamp(2.7rem, 12.4vw, 3.5rem)/0.95 var(--fl-font); letter-spacing: -0.06em; }
-.landing.sky-gym .landing-copy p { max-width: 30ch; font: 500 1.08rem/1.4 var(--fl-font); color: var(--ink-2); }
-.landing.sky-gym .landing-google { height: 62px; border-radius: 22px; font-weight: 700; font-size: 1.12rem; box-shadow: none !important; }
-.landing.sky-gym .landing-google .g-badge { border-radius: 12px; }
-.landing.sky-gym .landing-note { font-family: var(--fl-font); font-size: 0.92rem; color: var(--ink-2); }
-.landing.sky-gym .landing-note strong, .landing.sky-gym .landing-note button { color: var(--ink); }
 
 .ob-done { justify-content: center; }
 .ob-ready { position: relative; z-index: 1; width: 100%; max-width: 400px !important; margin: auto; text-align: center; }
@@ -5805,8 +5791,6 @@ html[data-look="her"] .verdict.mine.entry { background: #ff9fd2; }
 html[data-look="her"] .verdict.mine.exit { background: #c9a6ff; }
 @media (prefers-reduced-motion: reduce) { .ob-ticket { animation: none; } }
 .ob-slot { display: block; }
-.landing.sky-gym { background: linear-gradient(180deg, #cbf266 0, #dcf893 28%, #ffffff 45%); }
-@media (min-width: 700px) { .landing.sky-gym { background: linear-gradient(180deg, #cbf266 0, #dcf893 34%, #ffffff 50%); } }
 .ob.is-done .ob-top { opacity: 0; pointer-events: none; }
 
 /* ============ APP: install card, offline note, notch ============ */
@@ -5930,9 +5914,6 @@ html[data-theme="dark"] .toast .tst-time { background: rgba(255, 255, 255, 0.25)
 html[data-theme="dark"] .mascot-z { fill: var(--ink); }
 html[data-theme="dark"] .fl-bar { background: rgba(255, 255, 255, 0.12); }
 /* Sign-in and setup: the same scene at night */
-html[data-theme="dark"] .landing.sky-gym { --sun1: rgba(203, 242, 102, 0.28); --sun2: rgba(203, 242, 102, 0.1); --cloud-back: #26300f; --deco: #6f8f20; --accent-deep: #b9dc5a; background: linear-gradient(180deg, #34440d 0, #232d0c 28%, #1d1e20 45%); }
-html[data-theme="dark"] .landing.sky-gym .landing-copy p, html[data-theme="dark"] .landing.sky-gym .landing-note { color: var(--ink-2); }
-html[data-theme="dark"] .landing.sky-gym .landing-brand-text small { color: #cbf266; }
 html[data-theme="dark"] :is(.landing, .ob) .cloud-bank.front g { fill: #1d1e20; }
 html[data-theme="dark"] .landing-deco .puff g { fill: #55681f; }
 html[data-theme="dark"] .ob, html[data-theme="dark"] .ob.is-welcome { --ob-tint: #34440d; --sky-a: #34440d; --sky-b: #232d0c; --cloud-back: #26300f; --deco: #6f8f20; --sun1: rgba(203, 242, 102, 0.28); --sun2: rgba(203, 242, 102, 0.1); }
@@ -6757,69 +6738,6 @@ html[data-theme="dark"] .signout-row:hover { background: #3b2220; }
 .ob-out { position: absolute; z-index: 5; left: 50%; top: calc(58px + env(safe-area-inset-top)); transform: translateX(-50%); padding: 8px 14px; border: 0; border-radius: 99px; background: none; color: inherit; opacity: 0.6; font: 600 0.82rem/1 var(--fl-font); cursor: pointer; }
 .ob-out:hover { opacity: 1; text-decoration: underline; }
 
-/* ============ Sign-in ============
-   Phones: the card is invisible and the screen looks as it always has.
-   Desktop: a split screen. Sign-in on the left, the gym crew in a big lime
-   panel on the right. */
-.landing-card { display: contents; }
-.landing .landing-poster { display: none; }
-/* Phones and tablets: the front cloud stays low at every width, so the crew's faces and feet show */
-@media (max-width: 1023px) { .landing.sky-gym .landing-hero .cloud-bank.front { height: 124px; } }
-/* the card's contents keep the phone layout's full width */
-.landing .landing-card > * { width: 100%; max-width: 420px; }
-@media (min-width: 1024px) {
-  .home #loginFlowCard.landing.sky-gym { display: block; padding: 16px; background: #fff; }
-  .landing.sky-gym .landing-card {
-    display: grid; width: 100%; max-width: none; min-height: 100%;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    grid-template-rows: 44px minmax(min-content, 1fr) minmax(min-content, 1fr) 20px;
-    column-gap: 16px;
-  }
-  .landing.sky-gym .landing-brand { grid-area: 1 / 1; justify-content: flex-start; max-width: none; margin: 0; padding: 16px 0 0 24px; }
-  .landing.sky-gym .landing-copy,
-  .landing.sky-gym .landing-actions { grid-column: 1; justify-self: center; width: calc(100% - 64px); max-width: 430px; }
-  .landing.sky-gym .landing-copy { grid-row: 2; align-self: end; padding-top: 40px; text-align: left; }
-  .landing.sky-gym .landing-copy h1 { font-size: clamp(3.2rem, 4.7vw, 4.2rem); white-space: nowrap; }
-  .landing.sky-gym .landing-copy p { margin: 20px 0 0; max-width: 34ch; }
-  .landing.sky-gym .landing-actions { grid-row: 3; align-self: start; margin-top: 32px; }
-  .landing.sky-gym .landing-note { text-align: left; }
-  .landing.sky-gym .landing-google:focus-visible,
-  .landing.sky-gym .landing-note button:focus-visible { outline: 3px solid #7ea81a; outline-offset: 3px; }
-  .landing.sky-gym .landing-hero {
-    grid-area: 1 / 2 / -1 / 3; max-width: none; min-height: 480px; margin: 0; padding-bottom: 10vh;
-    overflow: hidden; border-radius: 32px; background: linear-gradient(180deg, #cbf266 0%, #e2f9a6 100%);
-  }
-  .landing.sky-gym .landing-hero .cloud-bank { bottom: -2px; width: 112%; }
-  .landing.sky-gym .landing-deco { inset: 24px; }
-  .landing.sky-gym .landing-hero .cloud-bank.back { height: 46%; }
-  .landing.sky-gym .landing-hero .cloud-bank.front { height: 24%; }
-  .landing.sky-gym .landing-hero .cloud-bank.front g { fill: #a9d93a; }
-  /* Poster words: headline in the sky, today's hours on the grass */
-  .landing.sky-gym .landing-poster {
-    grid-area: 1 / 2 / -1 / 3; position: relative; z-index: 4; max-width: none; container-type: inline-size;
-    display: flex; flex-direction: column; align-items: flex-start; padding: clamp(24px, 4vh, 44px) clamp(28px, 2.8vw, 52px) clamp(20px, 3vh, 32px);
-    font-family: var(--fl-font); color: #1c1917; pointer-events: none; animation: obIn 0.7s var(--ease) 0.2s both;
-  }
-  .landing-poster p { margin: 0; }
-  .landing-poster .lp-title { font-size: min(19cqw, 16.5vh); font-weight: 800; line-height: 0.86; letter-spacing: -0.065em; white-space: nowrap; }
-  .landing-poster .lp-now { display: flex; align-items: center; gap: 9px; margin-top: clamp(16px, 3vh, 30px); padding: 11px 16px; border-radius: 99px; background: #fff; font-size: 0.98rem; line-height: 1.2; }
-  .landing-poster .lp-now .status-dot { flex: none; width: 9px; height: 9px; margin: 0; box-shadow: none; }
-  .landing-poster .lp-now strong { font-weight: 700; }
-  .landing-poster .lp-now span { color: #57534e; }
-  .landing-poster .lp-hours { display: flex; gap: clamp(20px, 3vw, 56px); margin: auto 0 0; font-size: 0.98rem; line-height: 1.35; }
-  .landing-poster .lp-hours dt { font-weight: 800; }
-  .landing-poster .lp-hours dd { margin: 0; font-weight: 500; }
-  .landing-poster .hidden { display: none; }
-  .landing.sky-gym .landing-deco :is(.p1, .f-bt, .f-s1, .f-s3) { display: none; }
-  html[data-theme="dark"] .landing.sky-gym .landing-poster { color: #f5f5f0; }
-  html[data-theme="dark"] .landing-poster .lp-now { background: #1d1e20; }
-  html[data-theme="dark"] .landing-poster .lp-now span { color: #c9c4bd; }
-  .landing.sky-gym #loginMascot { scale: 1.3; transform-origin: 50% 100%; }
-  html[data-theme="dark"] .home #loginFlowCard.landing.sky-gym { background: #1d1e20; }
-  html[data-theme="dark"] .landing.sky-gym .landing-hero { background: linear-gradient(180deg, #34440d 0%, #232d0c 100%); }
-  html[data-theme="dark"] .landing.sky-gym .landing-hero .cloud-bank.front g { fill: #4a6114; }
-}
-@media (min-width: 1360px) and (min-height: 700px) { .landing.sky-gym #loginMascot { scale: 1.7; } }
 
 /* ============ The pass, Wallet style ============
    A calm colour for the state, the headline, then one white pass card:
@@ -6889,101 +6807,6 @@ html[data-theme="dark"] .signout-row:hover { background: #3b2220; }
 /* The pass wears the same colour as your hero card: lime for men, pink for women.
    The headline says the state; only "Not allowed" keeps its warning red. */
 html:root .pv.pv:not([data-state="stop"]) { --pv: var(--fl-lime); --pv-2: var(--fl-lime-2); }
-
-/* ============ Launch screen ============
-   A photo studio. From the moment .sp-go is set:
-     0.00  the crew stands in silhouette, drifting slowly towards the camera
-     0.30  the light opens from above: Rep first, then Disk and Sip
-     0.75  the name rises out of its own baseline, letter by letter
-     1.30  quiet breathing for as long as the app needs
-     ready .booted: the light's circle opens onto the app itself
-   Long ease-outs, nothing bounces. Starts on the same lime as the phone's own
-   app splash, so the handover is seamless. SPLASH_MIN in student.js matches. */
-:root { --sp-out: cubic-bezier(0.16, 1, 0.3, 1); --sp-spring: cubic-bezier(0.22, 1.28, 0.36, 1); --sp-iris: cubic-bezier(0.76, 0, 0.18, 1); --sp-y: 41vh; }
-#splash { --r: min(54vw, 37vh, 380px); --glow: rgba(255, 255, 255, 0.85); --beam: rgba(255, 255, 255, 0.62); --shape: brightness(0) invert(0.16) sepia(1) hue-rotate(35deg) saturate(2.2); --mirror: 0.2; position: fixed; inset: 0; z-index: 1000; display: none; overflow: hidden; background: radial-gradient(115% 70% at 50% 40%, #e0fc99 0%, #cbf266 50%, #b4df45 100%); color: #1c1917; font-family: var(--fl-font); }
-html[data-theme="dark"] #splash { --glow: rgba(203, 242, 102, 0.42); --beam: rgba(203, 242, 102, 0.24); --shape: brightness(0.16) saturate(0.7); --mirror: 0.28; background: radial-gradient(110% 65% at 50% 40%, #1d2b11 0%, #0e1116 54%, #08090c 100%); color: #f4f7f2; }
-html[data-theme="dark"][data-look="her"] #splash { --glow: rgba(255, 159, 210, 0.42); --beam: rgba(255, 159, 210, 0.24); background: radial-gradient(110% 65% at 50% 40%, #2c1524 0%, #120d14 54%, #09070b 100%); }
-html:is(.booting, .booted) #splash { display: block; }
-html:not(.sp-go) #splash > * { visibility: hidden; }
-.sp-mark, .sp-beam, .sp-pool, .sp-ring, .sp-crew, .sp-crew span, .sp-crew img { position: absolute; display: block; }
-
-/* subtle college seal watermark */
-.sp-mark { --s: min(84vw, 40vh); right: calc(var(--s) * -0.22); bottom: calc(var(--s) * -0.18); width: var(--s); height: var(--s); rotate: -8deg; background: currentColor; opacity: 0.1; -webkit-mask: url("/iiitnr-mark.webp") center / contain no-repeat; mask: url("/iiitnr-mark.webp") center / contain no-repeat; animation: sp-mark 0.6s 0.7s var(--sp-out) both; }
-html[data-theme="dark"] .sp-mark { opacity: 0.065; }
-@media (min-width: 900px) { .sp-mark { --s: 60vh; } }
-/* studio spotlight & floor pool */
-.sp-beam { left: 50%; top: -12vh; width: calc(var(--r) * 2.3); height: calc(var(--sp-y) + var(--r) * 0.55 + 12vh); margin-left: calc(var(--r) * -1.15); filter: blur(28px); transform-origin: 50% 0; animation: sp-beam 1.1s 0.18s var(--sp-out) both; }
-.sp-beam::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, var(--beam) 0%, transparent 94%); clip-path: polygon(38% 0, 62% 0, 94% 100%, 6% 100%); }
-.sp-ring { left: 50%; top: 50%; width: calc(var(--r) * 1.16); height: calc(var(--r) * 1.16); margin: calc(var(--r) * -0.58) 0 0 calc(var(--r) * -0.58); border-radius: 50%; border: 1.5px solid rgba(28, 25, 23, 0.14); background: radial-gradient(circle, rgba(255, 255, 255, 0.24) 0%, transparent 68%); animation: sp-ring 1.3s 0.22s var(--sp-out) both; }
-html[data-theme="dark"] .sp-ring { border-color: rgba(203, 242, 102, 0.22); background: radial-gradient(circle, rgba(203, 242, 102, 0.12) 0%, transparent 68%); }
-html[data-theme="dark"][data-look="her"] .sp-ring { border-color: rgba(255, 159, 210, 0.24); background: radial-gradient(circle, rgba(255, 159, 210, 0.12) 0%, transparent 68%); }
-.sp-pool { left: -65%; right: -65%; bottom: -22%; height: 48%; background: radial-gradient(50% 50% at 50% 50%, var(--glow) 0%, transparent 100%); animation: sp-pool 1.1s 0.28s var(--sp-out) both; }
-
-.sp-stage { position: absolute; left: 50%; top: var(--sp-y); width: var(--r); height: var(--r); margin: calc(var(--r) / -2) 0 0 calc(var(--r) / -2); }
-.sp-crew { inset: 0; transform-origin: 50% 80%; animation: sp-dolly 1.8s var(--sp-spring) both, sp-fade-in 0.45s ease-out both; }
-.sp-one { transform-origin: 50% 97%; }
-.sp-rep { inset: 0; animation: sp-breathe 2.6s 1.2s ease-in-out infinite; }
-.sp-disk, .sp-sip { bottom: 5%; width: 56%; height: 56%; }
-.sp-disk { left: -33%; animation: sp-from-right 1.25s 0.08s var(--sp-spring) both; }
-.sp-sip { right: -33%; animation: sp-from-left 1.25s 0.08s var(--sp-spring) both; }
-.sp-crew img { inset: 0; width: 100%; height: 100%; }
-.sp-dark { filter: var(--shape); }
-.sp-lit { animation: sp-light 0.75s 0.3s cubic-bezier(0.3, 0, 0.2, 1) both; }
-:is(.sp-disk, .sp-sip) .sp-lit { animation-delay: 0.45s; }
-.sp-floor { top: 94% !important; transform: scaleY(-1); -webkit-mask-image: linear-gradient(0deg, #000 0%, transparent 34%); mask-image: linear-gradient(0deg, #000 0%, transparent 34%); animation: sp-mirror 0.9s 0.4s ease-out both; }
-
-/* Editorial athletic wordmark lockup */
-.sp-brand { position: absolute; left: 50%; top: calc(100% + 5.5vh); display: flex; flex-direction: column; align-items: center; gap: 12px; width: max-content; max-width: 92vw; transform: translateX(-50%); text-align: center; }
-.sp-eyebrow { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 6px; border-radius: 99px; background: rgba(28, 25, 23, 0.08); border: 1px solid rgba(28, 25, 23, 0.12); font: 700 0.7rem/1 var(--fl-font); letter-spacing: 0.2em; text-transform: uppercase; animation: sp-up 0.7s 0.45s var(--sp-out) both; }
-.sp-eyebrow img { display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; padding: 1px; object-fit: contain; }
-html[data-theme="dark"] .sp-eyebrow { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.12); color: rgba(242, 244, 248, 0.88); }
-
-.sp-name { display: flex; align-items: baseline; justify-content: center; gap: 0.24em; font: 900 clamp(2.15rem, 9.2vw, 3.35rem)/1 var(--fl-font); letter-spacing: -0.025em; white-space: nowrap; }
-.sp-word { display: inline-flex; overflow: hidden; padding: 0.04em 0.02em; }
-.sp-word i { display: inline-block; font-style: normal; animation: sp-rise 0.8s calc(0.55s + var(--i) * 0.028s) var(--sp-out) both; }
-.sp-accent { padding: 0.05em 0.26em; border-radius: 14px; background: #1c1917; color: #cbf266; letter-spacing: 0.04em; animation: sp-pop 0.7s 0.74s var(--sp-spring) both; }
-html[data-theme="dark"] .sp-accent { background: rgba(203, 242, 102, 0.14); color: #cbf266; box-shadow: inset 0 0 0 1.5px rgba(203, 242, 102, 0.38), 0 8px 26px -8px rgba(203, 242, 102, 0.35); }
-html[data-theme="dark"][data-look="her"] .sp-accent { background: rgba(255, 159, 210, 0.15); color: #ff9fd2; box-shadow: inset 0 0 0 1.5px rgba(255, 159, 210, 0.4), 0 8px 26px -8px rgba(255, 159, 210, 0.35); }
-
-.sp-sub { margin: -2px 0 0; font: 600 0.76rem/1 var(--fl-font); letter-spacing: 0.16em; text-transform: uppercase; color: rgba(28, 25, 23, 0.62); animation: sp-up 0.7s 0.78s var(--sp-out) both; }
-html[data-theme="dark"] .sp-sub { color: rgba(220, 226, 216, 0.6); }
-
-.sp-bar { position: relative; width: 132px; height: 3px; margin-top: 4px; overflow: hidden; border-radius: 99px; background: rgba(28, 25, 23, 0.14); animation: sp-up 0.6s 0.82s var(--sp-out) both; }
-.sp-bar i { display: block; width: 100%; height: 100%; border-radius: 99px; background: #1c1917; transform-origin: 0 50%; animation: sp-load 1.25s 0.45s cubic-bezier(0.25, 0.8, 0.25, 1) both; }
-html[data-theme="dark"] .sp-bar { background: rgba(255, 255, 255, 0.1); }
-html[data-theme="dark"] .sp-bar i { background: linear-gradient(90deg, #9ad328, #cbf266); }
-html[data-theme="dark"][data-look="her"] .sp-bar i { background: linear-gradient(90deg, #d86aa9, #ff9fd2); }
-
-/* out: the app opens from the middle of the light */
-html.booted #splash { pointer-events: none; }
-html.booted .sp-crew { animation: sp-leave 0.75s var(--sp-iris) both; }
-html.booted .sp-brand, html.booted .sp-ring { animation: sp-name-out 0.35s ease-in both; }
-html.booted:not(.splash-gone) .app-shell { position: relative; z-index: 1001; min-height: 100vh; background: var(--fl-page); animation: sp-iris 0.85s var(--sp-iris) both; }
-
-@keyframes sp-mark { from { opacity: 0; transform: scale(1.18); } }
-@keyframes sp-beam { from { opacity: 0; transform: scaleX(0.15); } }
-@keyframes sp-ring { from { opacity: 0; transform: scale(0.55); } }
-@keyframes sp-pool { from { opacity: 0; transform: scale(0.25, 0.5); } }
-@keyframes sp-dolly { from { transform: scale(0.84) translateY(10px); } }
-@keyframes sp-from-right { from { transform: translateX(42%) scale(0.86); } }
-@keyframes sp-from-left { from { transform: translateX(-42%) scale(0.86); } }
-@keyframes sp-fade-in { from { opacity: 0; } }
-@keyframes sp-light { from { opacity: 0; } }
-@keyframes sp-mirror { from { opacity: 0; } to { opacity: var(--mirror); } }
-@keyframes sp-rise { from { transform: translateY(120%); opacity: 0; } }
-@keyframes sp-up { from { transform: translateY(14px); opacity: 0; } }
-@keyframes sp-pop { from { transform: scale(0.82) translateY(8px); opacity: 0; } }
-@keyframes sp-load { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes sp-breathe { 45% { transform: scale(1.015, 0.975); } }
-@keyframes sp-leave { to { transform: scale(1.14); } }
-@keyframes sp-name-out { to { opacity: 0; transform: translateY(8px); } }
-@keyframes sp-iris { from { clip-path: circle(0 at 50vw var(--sp-y)); } to { clip-path: circle(66vmax at 50vw var(--sp-y)); } }
-
-/* Reloads and the pass shortcut: the light is already on, no waiting */
-.sp-quick #splash :is(.sp-mark, .sp-beam, .sp-ring, .sp-pool, .sp-crew, .sp-disk, .sp-sip, .sp-lit, .sp-eyebrow, .sp-word i, .sp-accent, .sp-sub, .sp-bar, .sp-bar i) { animation: none; }
-.sp-quick .sp-floor { animation: none; opacity: var(--mirror); }
-html.sp-quick.booted:not(.splash-gone) .app-shell { animation-duration: 0.6s; }
-@media (prefers-reduced-motion: reduce) { #splash *, html.booted .app-shell { animation: none !important; } }
 
 /* Settings: the same 20px gap between every card, top to bottom */
 body[data-page="settings"] .settings-wrap { display: grid; gap: 20px; }
@@ -7355,10 +7178,7 @@ html[data-theme="dark"] .verdict.entry .vd-mark { background: #c7f052; color: #1
 html[data-theme="dark"] .verdict.exit .vd-mark { background: #899bff; color: #0e1326; }
 
 /* Landing sky polish in dark */
-html[data-theme="dark"] .landing.sky-gym { background: linear-gradient(180deg, #19240f 0%, #11170b 32%, #0b0c10 52%) !important; }
 html[data-theme="dark"] :is(.landing, .ob) .cloud-bank.front g { fill: #0b0c10; }
-html[data-theme="dark"] .home #loginFlowCard.landing.sky-gym { background: #14161d !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
-html[data-theme="dark"] .landing-poster .lp-now { background: #14161d; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
 html[data-theme="dark"] .signoff { color: #565c6e; }
 html[data-theme="dark"] .signoff span { color: #8c93a8; }
 
@@ -7385,3 +7205,131 @@ html[data-theme="dark"] .signoff span { color: #8c93a8; }
   html[data-theme="dark"] body:not(.is-landing) .main-area { background: transparent; }
   html[data-theme="dark"] .sidebar { background: rgba(13, 15, 21, 0.78); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 }
+
+/* ============ Launch and sign-in ============
+   One idea for both: a flat colour, one line of very big type, and Rep so big
+   the screen can't hold him. The splash ends on the same picture sign-in starts
+   with, so one turns into the other. leaveSplash() in student.js does the rest. */
+:root { --bg-lime: #cbf266; --bg-tone: #b9e34e; --bg-ink: #1c1917; --bg-sheet: #fff; --bg-sheet-ink: #1c1917; --bg-sheet-ink-2: #5c5854; --bg-out: cubic-bezier(0.16, 1, 0.3, 1); --bg-move: cubic-bezier(0.7, 0, 0.16, 1); }
+html[data-theme="dark"] { --bg-lime: #26330f; --bg-tone: #31411a; --bg-ink: #f4f7ea; --bg-sheet: #14161d; --bg-sheet-ink: #f2f4f8; --bg-sheet-ink-2: #a3aac0; }
+#splash, .lg { --rw: min(118vw, max(300px, calc((100dvh - 448px) / 0.57)), 620px); --edge: 22px; font-family: var(--fl-font); color: var(--bg-ink); }
+
+/* the type: each line comes up out of its own edge */
+.bg-title { display: block; margin: 0; font: 800 min(14.1vw, 4.6rem)/0.9 var(--fl-font); letter-spacing: -0.068em; color: inherit; }
+.bg-title span { display: block; width: max-content; overflow: hidden; padding: 0.02em 0.08em 0.17em 0; margin-bottom: -0.17em; }
+.bg-title i { display: block; font-style: normal; }
+@keyframes bg-line { from { transform: translateY(112%); } }
+@keyframes bg-line-out { to { transform: translateY(-112%); } }
+
+/* Rep, cut off at the bar he is holding: he rests on whatever is below him */
+.bg-rep { position: absolute; left: 50%; bottom: 0; width: var(--rw); height: calc(var(--rw) * 0.575); margin-left: calc(var(--rw) * -0.469); clip-path: inset(-100vh -100vw 0 -100vw); pointer-events: none; }
+.bg-rep img { position: absolute; left: 0; top: calc(var(--rw) * -0.205); display: block; width: 100%; height: auto; aspect-ratio: 1; transform-origin: 0 0; animation: bg-lift 2.6s 1.5s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
+@keyframes bg-lift { 0%, 12%, 100% { transform: none; } 46%, 62% { transform: translateY(-3.4%); } }
+
+/* the college seal, pressed into the colour */
+.bg-seal { position: absolute; right: -26vmin; top: 15vh; width: 92vmin; height: 92vmin; rotate: -8deg; background: var(--bg-tone); -webkit-mask: url("/iiitnr-mark.webp") center / contain no-repeat; mask: url("/iiitnr-mark.webp") center / contain no-repeat; pointer-events: none; }
+
+/* ---- splash ---- */
+#splash { position: fixed; inset: 0; z-index: 1000; display: none; overflow: hidden; background: var(--bg-lime); }
+html:is(.booting, .booted) #splash { display: block; }
+html:not(.sp-go) #splash > * { visibility: hidden; }
+#splash .bg-title { position: absolute; left: var(--edge); top: calc(84px + env(safe-area-inset-top)); font-size: min(21vw, 6.4rem); }
+#splash .bg-title i { animation: bg-line 0.7s 0.62s var(--bg-out) both; }
+#splash .bg-title span + span i { animation-delay: 0.7s; }
+#splash .bg-seal { animation: bg-fade 0.9s 0.2s ease-out both; }
+/* eyes over the edge, a look, then all the way up */
+#splash .bg-rep { bottom: -34px; height: calc(var(--rw) * 0.575 + 34px); animation: bg-peek 1.3s both; }
+@keyframes bg-peek {
+  0% { transform: translateY(101%); animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1); }
+  26% { transform: translateY(22%); animation-timing-function: linear; }
+  44% { transform: translateY(22%); animation-timing-function: cubic-bezier(0.5, 0, 0.6, 1); }
+  50% { transform: translateY(28%); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  78% { transform: translateY(-3%); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes bg-fade { from { opacity: 0; } }
+#splash.is-leaving .bg-title i { animation: bg-line-out 0.22s ease-in both; }
+#splash.is-leaving .bg-seal { animation: none; opacity: 0; transition: opacity 0.25s; }
+html.booted #splash { pointer-events: none; }
+.sp-quick #splash :is(.bg-title i, .bg-seal, .bg-rep) { animation: none; }
+
+/* ---- sign-in, phone ---- */
+.lg { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-lime); }
+.lg.hidden, .lg .hidden { display: none !important; }
+.lg-brand { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; padding: calc(20px + env(safe-area-inset-top)) var(--edge) 0; }
+.lg-brand img { display: block; width: 40px; height: 40px; padding: 2px; border-radius: 50%; background: #fff; object-fit: contain; }
+.lg-brand strong { font: 800 1.15rem/1 var(--fl-font); letter-spacing: -0.04em; }
+.lg-copy { position: relative; z-index: 2; padding: 24px var(--edge) 0; }
+.lg-copy p { display: none; }
+.lg-scene { position: absolute; inset: 0; }
+.lg-poster { display: none; }
+.lg-sheet { --sheet: 100%; position: relative; z-index: 3; margin-top: auto; padding: 24px var(--edge) calc(18px + env(safe-area-inset-bottom)); border-radius: 34px 34px 0 0; background: var(--bg-sheet); color: var(--bg-sheet-ink); }
+.lg-scene .bg-rep { bottom: calc(var(--sheet-h, 168px) - 34px); height: calc(var(--rw) * 0.575 + 34px); }
+.lg-google { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; height: 64px; border: 0; border-radius: 22px; background: var(--bg-sheet-ink); color: var(--bg-sheet); font: 700 1.15rem/1 var(--fl-font); letter-spacing: -0.02em; cursor: pointer; transition: transform 0.2s var(--bg-out), opacity 0.2s; }
+.lg-google:active { transform: scale(0.975); }
+.lg-google:disabled { opacity: 0.65; cursor: progress; }
+.lg-google .g-badge { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 12px; background: #fff; }
+.lg-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 0; font: 500 0.94rem/1.3 var(--fl-font); color: var(--bg-sheet-ink-2); }
+.lg-note b { font-weight: 700; color: var(--bg-sheet-ink); }
+.lg-note button { flex: none; height: 44px; padding: 0; border: 0; background: none; color: var(--bg-sheet-ink); font: 700 0.94rem/1 var(--fl-font); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.lg :is(.scan-feedback, .setup-hint) { margin: 12px 0 0; border-radius: 16px; font-family: var(--fl-font); }
+.lg button:focus-visible { outline: 3px solid #7ea81a; outline-offset: 3px; }
+.lg-hours { display: none; }
+/* arriving from the splash: the sheet pushes Rep up, then the words land */
+html.booted .lg-sheet { animation: lg-up 0.62s var(--bg-move) both; }
+html.booted .lg-scene .bg-rep { animation: lg-up-rep 0.62s var(--bg-move) both; }
+html.booted .lg-copy .bg-title i { animation: bg-line 0.7s 0.28s var(--bg-out) both; }
+html.booted .lg-copy .bg-title span + span i { animation-delay: 0.36s; }
+html.booted .lg-brand { animation: bg-fade 0.4s 0.45s ease-out both; }
+@keyframes lg-up { from { transform: translateY(100%); } }
+@keyframes lg-up-rep { from { transform: translateY(calc(var(--sheet-h, 168px))); } }
+
+/* what he says, over his head */
+.lg-say { position: absolute; z-index: 2; left: 50%; bottom: calc(var(--sheet-h, 168px) + var(--rw) * 0.58 + 12px); margin: 0; padding: 15px 21px 16px; border-radius: 26px; background: #fff; color: #1c1917; font: 800 1.22rem/1.1 var(--fl-font); letter-spacing: -0.04em; white-space: nowrap; transform-origin: 34% 130%; rotate: -2deg; translate: -50% 0; opacity: 0; pointer-events: none; }
+.lg-say::after { content: ""; position: absolute; left: 30%; top: calc(100% - 2px); width: 34px; height: 24px; background: inherit; clip-path: path("M2 0 C5 11 14 20 32 23 C24 15 23 8 25 0 Z"); }
+.lg-say.show { animation: lg-say 4.5s both; }
+@keyframes lg-say { 0% { opacity: 0; transform: scale(0.5) rotate(-4deg); animation-timing-function: cubic-bezier(0.2, 1.4, 0.4, 1); } 8% { opacity: 1; transform: none; } 94% { opacity: 1; transform: none; animation-timing-function: ease-in; } 100% { opacity: 0; transform: scale(0.9); } }
+html[data-theme="dark"] .lg .scan-feedback.error { border-color: rgba(255, 140, 130, 0.35); background: #3a1a1c; color: #ffc9c3; }
+/* a phone on its side: no room for a giant */
+@media (max-height: 500px) and (max-width: 1023px) {
+  .lg-brand, .lg-say { display: none; }
+  .lg-copy .bg-title { font-size: 2.6rem; }
+  .lg-scene .bg-rep { --rw: 300px; left: 76%; }
+  .lg-sheet { padding-top: 16px; border-radius: 26px 26px 0 0; }
+  .lg-google { height: 54px; }
+}
+
+/* ---- sign-in, desktop ---- */
+@media (min-width: 1024px) {
+  .lg { display: grid; grid-template: "brand scene" 72px "copy scene" 1fr "sheet scene" auto "hours scene" 0.82fr / minmax(0, 1fr) minmax(0, 1.12fr); padding: 16px; background: var(--bg-sheet); color: var(--bg-sheet-ink); }
+  .lg-brand { grid-area: brand; padding: 18px 0 0 26px; }
+  .lg-copy, .lg-sheet { width: min(460px, calc(100% - 72px)); justify-self: center; padding: 0; }
+  .lg-copy { grid-area: copy; align-self: end; }
+  .lg-copy .bg-title { font-size: clamp(3.3rem, 4.9vw, 4.7rem); }
+  .lg-copy p { display: block; margin: 26px 0 0; max-width: 34ch; font: 500 1.14rem/1.45 var(--fl-font); color: var(--bg-sheet-ink-2); }
+  .lg-sheet { grid-area: sheet; margin: 34px 0 0; border-radius: 0; background: none; }
+  .lg-google:hover { transform: translateY(-2px); }
+  .lg-hours { grid-area: hours; display: flex; align-self: end; gap: 44px; margin: 0; padding: 0 0 18px 26px; font: 500 0.95rem/1.4 var(--fl-font); color: var(--bg-sheet-ink-2); }
+  .lg-hours dt { font-weight: 700; color: var(--bg-sheet-ink); }
+  .lg-hours dd { margin: 0; }
+  .lg-scene { grid-area: scene; position: relative; inset: auto; overflow: hidden; border-radius: 34px; background: var(--bg-lime); color: var(--bg-ink); container-type: size; }
+  .lg-scene .bg-rep { --rw: min(106cqw, 82cqh); bottom: 0; height: calc(var(--rw) * 0.575); }
+  .lg-scene .bg-seal { right: -16cqw; top: 12cqh; width: 72cqw; height: 72cqw; }
+  .lg-say { --rw: min(106cqw, 82cqh); left: 66%; bottom: calc(var(--rw) * 0.575 + 22px); padding: 19px 27px 20px; border-radius: 32px; font-size: min(1.5rem, 4.2cqw); transform-origin: 16% 130%; }
+  .lg-say::after { left: 12%; scale: -1.25 1.25; transform-origin: 50% 0; }
+  .lg-poster { position: relative; z-index: 1; display: block; padding: min(4.6cqh, 44px) min(5cqw, 48px); }
+  .lg-poster .bg-title { font-size: min(18.4cqw, 17.5cqh); }
+  /* plain words: the only bubble here is Rep's */
+  .lp-now { display: flex; align-items: center; gap: 10px; margin: min(3cqh, 26px) 0 0; font: 500 1.16rem/1.2 var(--fl-font); letter-spacing: -0.02em; }
+  .lp-now strong { font-weight: 700; }
+  .lp-now span { opacity: 0.72; }
+  .lp-now .status-dot { flex: none; width: 11px; height: 11px; margin: 0; box-shadow: none; }
+  #splash { --rw: min(88vw, 104vh); }
+  #splash .bg-title { left: 5vw; top: 8vh; font-size: min(11vw, 19vh); }
+  #splash .bg-seal { right: -12vw; top: 6vh; width: 88vh; height: 88vh; }
+  html.booted :is(.lg-sheet, .lg-scene .bg-rep) { animation: none; }
+  html.booted .lg-sheet, html.booted .lg-copy p, html.booted .lg-hours { animation: lg-in 0.6s 0.5s var(--bg-out) both; }
+  html.booted .lg-poster :is(.bg-title i) { animation: bg-line 0.7s 0.5s var(--bg-out) both; }
+  @keyframes lg-in { from { opacity: 0; transform: translateY(14px); } }
+}
+@media (prefers-reduced-motion: reduce) { #splash *, .lg, .lg * { animation: none !important; } .lg-say.show { opacity: 1; } }

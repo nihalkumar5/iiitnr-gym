@@ -14,7 +14,7 @@ import {
   toast,
   ROLES,
   roleInfo,
-} from "/shared.js?v=29";
+} from "/shared.js?v=30";
 import { hop, mascot, setMood } from "/mascot.js?v=23";
 
 // One script for the three admin screens: dashboard, members, settings.
