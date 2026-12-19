@@ -1,8 +1,8 @@
-import { $, api, applyLook, dayPicker, daysToSet, escapeHtml, initShell, slotsFor, DAY_NAMES, toast, setAvatar, showDialog, icon } from "/shared.js?v=28";
+import { $, api, applyLook, dayPicker, daysToSet, escapeHtml, initShell, slotsFor, DAY_NAMES, toast, setAvatar, showDialog, icon } from "/shared.js?v=29";
 import { mascot } from "/mascot.js?v=23";
 
 let gymTitle = "IIIT-NR Gym";
-const ROLE_LABEL = { student: "Student", gatekeeper: "Gatekeeper", admin: "Admin" };
+const ROLE_LABEL = { student: "Student", gatekeeper: "Gate guard", admin: "Admin" };
 let currentStudent = null;
 let gymDays = new Set();
 let latestTiming = null;

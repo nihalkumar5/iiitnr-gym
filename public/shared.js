@@ -444,7 +444,7 @@ function applyTheme() {
   else delete document.documentElement.dataset.theme;
   const bar = document.querySelector("meta[name=theme-color]");
   const landing = document.body.classList.contains("is-landing");
-  if (bar) bar.content = dark ? (landing ? "#34440d" : "#131110") : landing ? "#cbf266" : "#ffffff";
+  if (bar) bar.content = dark ? (landing ? "#34440d" : "#1d1e20") : landing ? "#cbf266" : "#ffffff";
   document.querySelectorAll("[data-theme-choice]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeChoice === t));
   document.querySelectorAll(".tp-seg").forEach((seg) => seg.style.setProperty("--i", THEMES.indexOf(t)));
 }
@@ -551,6 +551,15 @@ export function setAvatar(el, name, photo) {
 }
 export const fmtSpan = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min || 0}m`);
 
+// What someone may do in the app. Not who they are: a student or a staff
+// member (member_type) can hold any of these.
+export const ROLES = {
+  student: { name: "Member", a: "a member", can: "Own pass, streak and gym buddies" },
+  gatekeeper: { name: "Gate guard", a: "a gate guard", can: "Only scans people in and out" },
+  admin: { name: "Admin", a: "an admin", can: "Changes members, hours and settings" },
+};
+export const roleInfo = (role) => ROLES[role] || ROLES.student;
+
 export function roleOf(authData) {
   return authData?.isAdmin
     ? "admin"
@@ -561,9 +570,31 @@ export function roleOf(authData) {
     : "guest";
 }
 
+// Plain "/" takes an admin to the dashboard; this address keeps them on their own Home
+const MY_GYM = "/?view=gym";
+function renderSideSwitch(myGym) {
+  const html = `<a href="/admin" ${myGym ? "" : 'aria-current="true"'}>${icon("shield")}<span>Admin</span></a><a href="${MY_GYM}" ${myGym ? 'aria-current="true"' : ""}>${icon("pass")}<span>My gym</span></a>`;
+  const put = (spot, where, cls) => {
+    if (!spot) return;
+    const el = document.createElement("nav");
+    el.className = `side-switch no-print ${cls}`;
+    el.setAttribute("aria-label", "Switch between running the gym and your own pass");
+    el.innerHTML = html;
+    document.querySelector(`.side-switch.${cls}`)?.remove();
+    spot.insertAdjacentElement(where, el);
+  };
+  put(document.querySelector(".sidebar .brand"), "afterend", "wide");
+  put(document.querySelector(".page-header"), "afterend", "phone");
+}
+
 function renderNavForRole(activeKey, authData) {
-  const role = roleOf(authData);
-  const items = NAV_BY_ROLE[role];
+  let role = roleOf(authData);
+  // An admin with a pass of their own has two sides: running the gym, and training in it
+  const both = role === "admin" && Boolean(authData?.student);
+  const myGym = both && LOOK_PAGES.has(activeKey) && !new URLSearchParams(location.search).has("roll");
+  if (both) renderSideSwitch(myGym);
+  if (myGym) role = "student";
+  const items = NAV_BY_ROLE[role].map((i) => (myGym && i.href === "/" ? { ...i, href: MY_GYM } : i));
   const link = (item, cls, label) => {
     const isActive = item.key === activeKey;
     return `<a href="${item.href}" class="${cls} ${isActive ? "active" : ""}"${isActive ? ' aria-current="page"' : ""}>${icon(item.icon)}<span>${label}</span></a>`;
@@ -572,7 +603,7 @@ function renderNavForRole(activeKey, authData) {
   let mobileHtml = items.filter((i) => i.mobile !== false).map((i) => link(i, "mobile-tab", i.short)).join("");
 
   const label = document.querySelector(".sidebar .nav-label");
-  if (label) label.textContent = role === "admin" ? "Admin" : role === "gatekeeper" ? "Front desk" : "Menu";
+  if (label) label.textContent = role === "admin" ? "Admin" : role === "gatekeeper" ? "Front desk" : myGym ? "My gym" : "Menu";
 
   if ($("sidebarNav")) $("sidebarNav").innerHTML = linksHtml;
   if ($("mobileNav")) $("mobileNav").innerHTML = mobileHtml;

@@ -680,7 +680,7 @@ async function handleApi(req, res, url) {
   if (pathname === "/api/scan" && method === "POST") {
     const ctx = await getAuthContext(req);
     if (!ctx.isGatekeeper) {
-      return sendJson(res, 403, { error: "Gatekeeper or Admin access required" });
+      return sendJson(res, 403, { error: "Only gate guards and admins can do this" });
     }
     const seen = (st) => (ctx.isAdmin ? st : forGuard(st));
     const board = async () => {
@@ -799,7 +799,7 @@ async function handleApi(req, res, url) {
   // End of the day: the desk checks out everyone still inside in one go
   if (pathname === "/api/visits/close-all" && method === "POST") {
     if (!(await requireGatekeeper(req))) {
-      return sendJson(res, 403, { error: "Gatekeeper or Admin access required" });
+      return sendJson(res, 403, { error: "Only gate guards and admins can do this" });
     }
     const now = nowLocalIso();
     const open = await store.insideVisits();
@@ -811,7 +811,7 @@ async function handleApi(req, res, url) {
   const forceExitMatch = pathname.match(/^\/api\/visits\/(\d+)\/force-exit$/);
   if (forceExitMatch && method === "POST") {
     if (!(await requireGatekeeper(req))) {
-      return sendJson(res, 403, { error: "Gatekeeper or Admin access required" });
+      return sendJson(res, 403, { error: "Only gate guards and admins can do this" });
     }
     const visitId = Number(forceExitMatch[1]);
     const visit = await store.getVisit(visitId);
@@ -1369,7 +1369,7 @@ async function handleApi(req, res, url) {
     if (body.role !== undefined) {
       const nextRole = String(body.role).trim().toLowerCase();
       if (!VALID_ROLES.has(nextRole)) {
-        return sendJson(res, 400, { error: "Invalid role. Must be student, gatekeeper, or admin." });
+        return sendJson(res, 400, { error: "Choose Member, Gate guard or Admin" });
       }
       const me = await getAuthContext(req);
       if (me.student?.id === id && nextRole !== role) {
