@@ -26,13 +26,16 @@ fi
 "${S[@]}" bash -s -- "$REL" <<'ON_SERVER'
 set -euo pipefail
 cd ~/iiitnr-pass
+# Our own Node if the server's is older than 22, so theirs stays as it is
+[ -x node/bin/node ] && export PATH="$PWD/node/bin:$PATH"
+[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ] || { echo "Node 22 chahiye. ~/iiitnr-pass/node mein rakho, server ka Node mat badalna."; exit 1; }
 new="releases/$1"
 before=$(readlink current 2>/dev/null || true)
 [ -d "$new/node_modules" ] || (cd "$new" && npm ci --omit=dev --no-audit --no-fund --loglevel=error)
 start() {
   ln -sfn "$1" current
   pm2 delete iiitnr-pass >/dev/null 2>&1 || true
-  (set -a; . ./.env; set +a; NODE_ENV=production HOST=127.0.0.1 PORT="${PASS_PORT:-3100}" pm2 start "$PWD/$1/server.mjs" --name iiitnr-pass --cwd "$PWD/$1" --time >/dev/null)
+  (set -a; . ./.env; set +a; NODE_ENV=production HOST=127.0.0.1 PORT="${PASS_PORT:-3100}" pm2 start "$PWD/$1/server.mjs" --name iiitnr-pass --interpreter "$(command -v node)" --cwd "$PWD/$1" --time >/dev/null)
 }
 port=$( . ./.env; echo "${PASS_PORT:-3100}")
 healthy() { for _ in $(seq 15); do curl -fsS -m 3 "http://127.0.0.1:$port/api/status" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
