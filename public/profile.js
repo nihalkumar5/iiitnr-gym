@@ -172,31 +172,201 @@ function fillForm(student, user, name) {
   dayPicker($("regDays"), gymDays);
 }
 
-// ---- Profile photo: cropped to a square and shrunk here, so it stays small ----
+// ---- Profile photo: placed by hand, then cropped and shrunk here so it stays small ----
 function renderPhoto(student) {
   setAvatar($("profilePhoto"), student.name, student.photo);
   $("photoBtn").textContent = student.photo ? "Change" : "Add photo";
   $("photoRemove").classList.toggle("hidden", !student.photo);
 }
-function shrinkPhoto(file) {
+function openPicture(file) {
   return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => {
-      const side = Math.min(img.naturalWidth, img.naturalHeight);
-      const size = Math.min(360, side);
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = size;
-      canvas.getContext("2d").drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/jpeg", 0.82));
-    };
+    img.onload = () => resolve(img);
     img.onerror = () => {
-      URL.revokeObjectURL(url);
+      URL.revokeObjectURL(img.src);
       reject(new Error("That file isn't a picture we can open."));
     };
-    img.src = url;
+    img.src = URL.createObjectURL(file);
   });
+}
+
+// The preview: drag to move, pinch, scroll or slide to zoom. What's in the
+// circle is what gets saved, and nothing is saved until "Set photo".
+let photoEditor = null;
+function openPhotoEditor(first) {
+  const before = document.activeElement;
+  const wrap = document.createElement("div");
+  wrap.className = "dlg ph";
+  wrap.innerHTML = `
+    <div class="dlg-backdrop"></div>
+    <div class="dlg-panel ph-panel" role="dialog" aria-modal="true" aria-labelledby="phTitle">
+      <button type="button" class="ph-x" aria-label="Close without saving">${icon("x")}</button>
+      <h3 id="phTitle">Set your photo</h3>
+      <p class="dlg-msg">Drag to move, pinch to zoom</p>
+      <div class="ph-stage" tabindex="0" role="group" aria-label="Photo position. Use the arrow keys to move it."><span class="ph-ring"></span></div>
+      <label class="ph-zoom"><span class="ph-small" aria-hidden="true"></span><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom" /><span class="ph-big" aria-hidden="true"></span></label>
+      <p class="ph-err" role="alert"></p>
+      <div class="dlg-actions"><button type="button" class="btn btn-ghost ph-other">Choose another</button><button type="button" class="btn btn-primary ph-set">Set photo</button></div>
+    </div>`;
+  const q = (c) => wrap.querySelector(c);
+  const stage = q(".ph-stage");
+  const slider = q(".ph-zoom input");
+  let img = null;
+  let x = 0; // where the picture's middle sits, from the middle of the circle
+  let y = 0;
+  let zoom = 1;
+  let busy = false;
+
+  const side = () => stage.clientWidth;
+  const scale = () => (side() / Math.min(img.naturalWidth, img.naturalHeight)) * zoom;
+  function place() {
+    const k = scale();
+    const w = img.naturalWidth * k;
+    const h = img.naturalHeight * k;
+    // the circle is always full: no empty edges
+    const mx = Math.max(0, (w - side()) / 2);
+    const my = Math.max(0, (h - side()) / 2);
+    x = Math.min(mx, Math.max(-mx, x));
+    y = Math.min(my, Math.max(-my, y));
+    Object.assign(img.style, { width: `${w}px`, height: `${h}px`, transform: `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))` });
+    slider.value = zoom;
+    slider.style.setProperty("--at", `${((zoom - 1) / 3) * 100}%`);
+  }
+  // Zoom towards a point (from the middle of the circle), so what's under it stays put
+  function zoomTo(z, px = 0, py = 0) {
+    const next = Math.min(4, Math.max(1, z));
+    x = px - (px - x) * (next / zoom);
+    y = py - (py - y) * (next / zoom);
+    zoom = next;
+    place();
+  }
+  function show(picture) {
+    if (img) {
+      URL.revokeObjectURL(img.src);
+      img.remove();
+    }
+    img = picture;
+    img.alt = "";
+    img.draggable = false;
+    stage.prepend(img);
+    x = y = 0;
+    zoom = 1;
+    q(".ph-err").textContent = "";
+    place();
+  }
+
+  const fingers = new Map();
+  const middle = () => {
+    const r = stage.getBoundingClientRect();
+    const p = [...fingers.values()];
+    const cx = p.reduce((t, f) => t + f.x, 0) / p.length;
+    const cy = p.reduce((t, f) => t + f.y, 0) / p.length;
+    return { x: cx - r.left - r.width / 2, y: cy - r.top - r.height / 2, gap: p.length > 1 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0 };
+  };
+  stage.addEventListener("pointerdown", (e) => {
+    if (busy || fingers.size > 1) return;
+    stage.setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.add("moving");
+  });
+  stage.addEventListener("pointermove", (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    const was = middle();
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const now = middle();
+    x += now.x - was.x;
+    y += now.y - was.y;
+    if (was.gap && now.gap) zoomTo(zoom * (now.gap / was.gap), now.x, now.y);
+    else place();
+  });
+  for (const type of ["pointerup", "pointercancel"]) {
+    stage.addEventListener(type, (e) => {
+      fingers.delete(e.pointerId);
+      if (!fingers.size) stage.classList.remove("moving");
+    });
+  }
+  stage.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      if (busy) return;
+      const r = stage.getBoundingClientRect();
+      zoomTo(zoom * Math.exp(-e.deltaY * 0.002), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+    },
+    { passive: false }
+  );
+  slider.addEventListener("input", () => zoomTo(Number(slider.value)));
+
+  function close() {
+    if (busy) return;
+    photoEditor = null;
+    document.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("resize", place);
+    URL.revokeObjectURL(img.src);
+    wrap.classList.remove("open");
+    setTimeout(() => wrap.remove(), 300);
+    before?.focus?.({ preventScroll: true });
+  }
+  const STEP = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] };
+  function onKey(e) {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      return close();
+    }
+    if (STEP[e.key] && document.activeElement === stage && !busy) {
+      e.preventDefault();
+      x += STEP[e.key][0];
+      y += STEP[e.key][1];
+      return place();
+    }
+    if (e.key !== "Tab") return;
+    const stops = [q(".ph-x"), stage, slider, q(".ph-other"), q(".ph-set")];
+    const edge = e.shiftKey ? stops[0] : stops.at(-1);
+    if (document.activeElement === edge || !wrap.contains(document.activeElement)) {
+      e.preventDefault();
+      (e.shiftKey ? stops.at(-1) : stops[0]).focus();
+    }
+  }
+  document.addEventListener("keydown", onKey, true);
+  window.addEventListener("resize", place);
+  q(".dlg-backdrop").addEventListener("click", close);
+  q(".ph-x").addEventListener("click", close);
+  q(".ph-other").addEventListener("click", () => $("photoInput").click());
+
+  q(".ph-set").addEventListener("click", async () => {
+    if (busy) return;
+    const k = scale();
+    const crop = side() / k; // the circle's width, in the picture's own pixels
+    const size = Math.round(Math.min(360, Math.max(160, crop)));
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; // see-through pictures get a white back, not black
+    ctx.fillRect(0, 0, size, size);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, img.naturalWidth / 2 - (side() / 2 + x) / k, img.naturalHeight / 2 - (side() / 2 + y) / k, crop, crop, 0, 0, size, size);
+    busy = true;
+    wrap.classList.add("saving");
+    q(".ph-set").textContent = "Saving…";
+    q(".ph-err").textContent = "";
+    try {
+      await savePhoto(canvas.toDataURL("image/jpeg", 0.85));
+      busy = false;
+      close();
+      toast("Photo updated");
+    } catch (err) {
+      busy = false;
+      q(".ph-err").textContent = err.message;
+    }
+    wrap.classList.remove("saving");
+    q(".ph-set").textContent = "Set photo";
+  });
+
+  document.body.appendChild(wrap);
+  show(first);
+  photoEditor = { show };
+  requestAnimationFrame(() => wrap.classList.add("open"));
+  setTimeout(() => q(".ph-set").focus({ preventScroll: true }), 60);
 }
 async function savePhoto(photo) {
   const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ photo }) });
@@ -210,14 +380,12 @@ $("photoInput").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   e.target.value = "";
   if (!file) return;
-  $("photoBtn").disabled = true;
   try {
-    await savePhoto(await shrinkPhoto(file));
-    toast("Photo updated");
+    const picture = await openPicture(file);
+    if (photoEditor) photoEditor.show(picture); // "Choose another"
+    else openPhotoEditor(picture);
   } catch (err) {
     toast(err.message, "error");
-  } finally {
-    $("photoBtn").disabled = false;
   }
 });
 $("photoRemove").addEventListener("click", async () => {
