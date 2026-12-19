@@ -444,12 +444,18 @@ function applyTheme() {
   else delete document.documentElement.dataset.theme;
   const bar = document.querySelector("meta[name=theme-color]");
   const landing = document.body.classList.contains("is-landing");
-  if (bar) bar.content = dark ? (landing ? "#26330f" : "#1d1e20") : landing ? "#cbf266" : "#ffffff";
+  const root = document.documentElement.classList;
+  if (bar)
+    bar.content = root.contains("booting")
+      ? "#14161d" // the launch screen
+      : root.contains("hub-on")
+        ? (dark ? "#0b0d12" : "#ffffff")
+        : dark ? (landing ? "#26330f" : "#1d1e20") : landing ? "#cbf266" : "#ffffff";
   document.querySelectorAll("[data-theme-choice]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeChoice === t));
   document.querySelectorAll(".tp-seg").forEach((seg) => seg.style.setProperty("--i", THEMES.indexOf(t)));
 }
 darkPhone.addEventListener("change", applyTheme);
-new MutationObserver(applyTheme).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+[document.body, document.documentElement].forEach((el) => new MutationObserver(applyTheme).observe(el, { attributes: true, attributeFilter: ["class"] }));
 
 const THEMES = ["auto", "light", "dark"];
 const THEME_LABEL = { auto: "Auto", light: "Light", dark: "Dark" };
@@ -616,7 +622,7 @@ function addApkMenuItem() {
   if (!menu || standalone || !/android/i.test(navigator.userAgent) || menu.querySelector(".apk-item")) return;
   const a = document.createElement("a");
   a.href = "/app/iiitnr-gym.apk";
-  a.download = "IIITNR-Gym.apk";
+  a.download = "IIITNR-Pass.apk";
   a.className = "apk-item";
   a.setAttribute("role", "menuitem");
   a.innerHTML = `${icon("download")}<span>Get the Android app</span>`;

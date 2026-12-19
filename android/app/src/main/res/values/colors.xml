@@ -1,2 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><color name="lime">#CBF266</color><color name="bar">#FFFFFF</color><color name="icon_bg">#161618</color></resources>
+<!-- launch: the colour of the app icon and of the website's splash, so opening the app is one picture -->
+<resources><color name="launch">#14161D</color><color name="bar">#FFFFFF</color></resources>

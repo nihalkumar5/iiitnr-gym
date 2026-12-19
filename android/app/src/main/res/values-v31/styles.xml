@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's own launch screen. Same pass, same size, same colour as the picture that
+     follows it (SPLASH_IMAGE_DRAWABLE) and the first moment of the website's splash. -->
+<resources>
+    <style name="Launch" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowSplashScreenBackground">@color/launch</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+    </style>
+</resources>

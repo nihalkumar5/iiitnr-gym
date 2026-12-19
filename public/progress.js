@@ -1,4 +1,4 @@
-import { $, api, escapeHtml, fmtTime, initShell, daysToSet, onLive } from "/shared.js?v=30";
+import { $, api, escapeHtml, fmtTime, initShell, daysToSet, onLive } from "/shared.js?v=31";
 import { mascot } from "/mascot.js?v=23";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
