@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -14,8 +15,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Settings</title>
-  <link rel="stylesheet" href="/styles.css?v=25" />
-  <script type="module" src="/admin.js?v=22"></script>
+  <script>
+    (function (d) {
+      try {
+        var t = localStorage.getItem("theme") || "auto";
+        if (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) d.dataset.theme = "dark";
+      } catch (e) {}
+    })(document.documentElement);
+  </script>
+  <link rel="stylesheet" href="/styles.css?v=87" />
+  <script type="module" src="/admin.js?v=27"></script>
 </head>
 <body data-page="settings">
   <div class="app-shell">
@@ -39,7 +48,7 @@
           </div>
           <div class="occupancy-widget-val">
             <span id="sidebarInside">0</span>
-            <small id="sidebarCap">/ 40</small>
+            <small id="sidebarCap">inside</small>
           </div>
           <div class="progress-track">
             <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
@@ -82,15 +91,24 @@
         </div>
 
         <div id="adminDashboard" class="hidden settings-wrap">
+          <section class="set-group theme-set">
+            <div class="set-head"><span class="quick-ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span><div><h3>Appearance</h3><p>Only for this device. Saved right away.</p></div></div>
+            <div data-theme-cards></div>
+          </section>
+          <section class="set-group theme-set">
+            <div class="set-head"><span class="quick-ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></span><div><h3>Notifications</h3><p>Only for this device. Saved right away.</p></div></div>
+            <div data-notify-settings></div>
+          </section>
           <form id="adminSettingsForm" class="settings-form">
             <section class="set-group">
-              <div class="set-head"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></span><div><h3>Gym</h3><p>Name and how many people fit</p></div></div>
+              <div class="set-head"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></span><div><h3>Gym</h3><p>Name, and a limit if you want one</p></div></div>
               <div class="form-row">
                 <label>Gym name
                   <input type="text" id="setGymName" required />
                 </label>
-                <label>Max capacity
-                  <input type="number" id="setMaxCap" min="1" max="500" inputmode="numeric" required />
+                <label>Limit (optional)
+                  <input type="number" id="setMaxCap" min="0" max="1000" inputmode="numeric" placeholder="No limit" />
+                  <span class="field-hint">Leave empty and the gym just counts who comes in. With a number, the gate warns when it's full.</span>
                 </label>
               </div>
             </section>
@@ -113,7 +131,7 @@
                   </div>
                   <label class="check-row">
                     <input type="checkbox" id="setEnforceTiming" />
-                    <span>Only allow entry during the member&rsquo;s hours</span>
+                    <span>Follow these hours at the gate. Men can&rsquo;t enter in women&rsquo;s hours; women can come any time the gym is open.</span>
                   </label>
             </section>
 
@@ -159,6 +177,7 @@
             </div>
           </form>
         </div>
+          <button type="button" class="signout-row no-print" data-signout><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg><span>Sign out</span></button>
       </main>
     </div>
   </div>

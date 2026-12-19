@@ -1,6 +1,7 @@
-import { $, api, escapeHtml, initShell, daysToSet, showDialog } from "/shared.js?v=21";
-import { runOnboarding } from "/onboarding.js?v=21";
-import { mascot, setMood } from "/mascot.js?v=21";
+import { $, api, escapeHtml, initShell, daysToSet, showDialog, openActionMenu, slotsFor, toast, crowdOf, notify, chime, getPref, onLive, icon, stopPush } from "/shared.js?v=28";
+import { runOnboarding } from "/onboarding.js?v=26";
+import { initBuddies } from "/buddies.js?v=3";
+import { mascot, setMood } from "/mascot.js?v=23";
 
 const state = {
   authUser: null,
@@ -41,7 +42,7 @@ function nextOpening(slotLabels, nowMin) {
 function renderHeader() {
   const now = new Date();
   $("homeDate").textContent = `${DAYS[now.getDay()]}, ${now.getDate()} ${MONTHS[now.getMonth()]}`;
-  const name = state.currentPassStudent?.name || state.authUser?.name || "";
+  const name = (state.viewing ? state.authUser?.name : state.currentPassStudent?.name || state.authUser?.name) || "";
   if (state.authUser) {
     const h = now.getHours();
     const greet = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
@@ -51,6 +52,26 @@ function renderHeader() {
     $("homeTitle").textContent = "Welcome";
     $("homeSub").textContent = "Sign in to get your gym pass and track your training.";
   }
+}
+
+// "9:00 AM – 11:30 AM" → "9–11:30 AM", to fit the sign-in poster
+function shortSlot(slot) {
+  const [from = "", to = ""] = String(slot).replace(/:00/g, "").split(/\s*[–-]\s*/);
+  const sameHalf = from.slice(-2) === to.slice(-2);
+  return `${sameHalf ? from.replace(/ (AM|PM)$/, "") : from}–${to}`.replace(/ (AM|PM)/g, "\u00a0$1");
+}
+
+// The poster beside the desktop sign-in: is the gym open, and today's hours
+function renderPoster(title, sub) {
+  const t = state.timing;
+  const inside = crowdOf(state.snap).n;
+  $("lpDot").className = $("hsDot").className;
+  $("lpTitle").textContent = title;
+  $("lpSub").textContent = inside ? `${inside} inside now` : { "Female hours": "Women's hours", "Male hours": "Men's hours" }[sub] || sub;
+  $("lpNow").classList.remove("hidden");
+  $("lpWomen").textContent = (t.femaleSlots || []).map(shortSlot).join(", ");
+  $("lpMen").textContent = (t.maleSlots || []).map(shortSlot).join(", ");
+  $("lpHours").classList.toggle("hidden", !t.enforceGenderTiming || !t.femaleSlots?.length || !t.maleSlots?.length);
 }
 
 function renderStatus() {
@@ -73,8 +94,9 @@ function renderStatus() {
     title = next ? `Opens at ${next.slot.startLabel}` : "Closed for now";
     sub = next ? (next.today ? "Later today" : "Tomorrow morning") : "No hours set yet";
     dot.classList.add("closed");
-  } else if (!gender || t.activeSession === "Mixed" || t.activeSession === gender || !t.enforceGenderTiming) {
-    title = `Open till ${endOf(t.activeRange)}`;
+  } else if (!gender || canEnterNow(t, gender)) {
+    const mine = gender && nextOpening(slotsFor(t, gender), nowMin);
+    title = `Open till ${mine?.now ? mine.slot.endLabel : endOf(t.activeRange)}`;
     sub = gender ? "It's your hours right now" : t.activeSession === "Mixed" ? "Open to everyone" : `${t.activeSession} hours`;
     dot.classList.add("open");
   } else {
@@ -82,9 +104,10 @@ function renderStatus() {
     sub = `Until ${endOf(t.activeRange)}. Yours come next.`;
     dot.classList.add("other");
   }
+  if (!student) renderPoster(title, sub);
   // Not their turn: what matters is when it is
   if (gender && !dot.classList.contains("open")) {
-    const own = nextOpening(gender === "Female" ? t.femaleSlots : t.maleSlots, nowMin);
+    const own = nextOpening(slotsFor(t, gender), nowMin);
     if (own && !own.now) title = `${own.today ? "Yours" : "Back"} at ${own.slot.startLabel}`;
   }
   // Inside: the clock matters more than the opening hours
@@ -94,26 +117,26 @@ function renderStatus() {
     dot.className = "status-dot open";
   }
   $("showPassBtn").querySelector("span").textContent = state.inside ? "Show pass to leave" : "Show my pass";
-  const pctNow = (snap.insideCount || 0) / (snap.maxCapacity || 40);
-  const mood = dot.classList.contains("open") ? (pctNow >= 0.75 ? "curious" : "happy") : "sleepy";
+  const crowd = crowdOf(snap);
+  const mood = dot.classList.contains("open") ? (crowd.busy ? "curious" : "happy") : "sleepy";
   setHeroRep(mood);
-  $("hsPill").textContent = state.inside ? "You're inside" : dot.classList.contains("open") ? "Open now" : dot.classList.contains("closed") ? "Closed" : gender ? `${t.activeSession} hours now` : "Not your hours";
+  $("hsPill").textContent = state.inside ? "You're inside" : dot.classList.contains("open") ? "Open now" : dot.classList.contains("closed") ? "Closed" : gender ? `${t.activeSession === "Female" ? "Women's" : "Men's"} hours now` : "Not your hours";
   // keep "9:00 AM" on one line
   $("hsTitle").textContent = title.replace(/ (AM|PM)/, "\u00a0$1");
 
-  const inside = snap.insideCount || 0;
-  const cap = snap.maxCapacity || 40;
-  const pct = Math.min(100, Math.round((inside / cap) * 100));
-  $("hsInside").textContent = inside;
-  $("hsCap").textContent = `of ${cap}`;
-  const crowd = inside >= cap ? "Full" : pct >= 75 ? "Busy" : pct >= 40 ? "Filling up" : "Quiet";
-  $("hsCrowd").textContent = inside >= cap ? "Full right now" : `${crowd}, ${cap - inside} spots free`;
+  $("hsInside").textContent = crowd.n;
+  $("hsCap").textContent = crowd.cap ? `of ${crowd.cap}` : "inside";
+  $("hsCrowd").textContent = crowd.full
+    ? "Full right now"
+    : crowd.cap
+    ? `${crowd.pct >= 75 ? "Busy" : crowd.pct >= 40 ? "Filling up" : "Quiet"}, ${crowd.free} spots free`
+    : crowd.split;
 
   // Only the member's own hours once we know them; both sets for guests
   const yours = $("hsYours");
   const guestHours = $("guestHours");
   if (gender) {
-    const slots = gender === "Male" ? t.maleSlots : t.femaleSlots;
+    const slots = slotsFor(t, gender);
     const note = $("hsYourNote");
     const next = nextOpening(slots, nowMin);
     const onNow = Boolean(next?.now) && canEnterNow(t, gender);
@@ -127,7 +150,8 @@ function renderStatus() {
       : next.today
       ? `Starts in ${fmtSpan(next.slot.start - nowMin)}`
       : `Back tomorrow, ${next.slot.startLabel}`;
-    $("hsYourSlots").innerHTML = dayTrack(slots, nowMin);
+    $("hsYourSlots").innerHTML = dayTrack(slots, nowMin, gender === "Female" ? t.femaleSlots : null);
+    $("hsDayKey").classList.toggle("hidden", gender !== "Female");
     yours.classList.remove("hidden");
     guestHours.classList.add("hidden");
   } else {
@@ -135,7 +159,8 @@ function renderStatus() {
     guestHours.classList.remove("hidden");
   }
   if (!gender && !state.poking) say(sub);
-  renderTip({ gender, t, nowMin, busy: pct >= 75 });
+  syncPass();
+  renderTip({ gender, t, nowMin, busy: crowd.busy });
 }
 
 // "95" -> "1h 35m"
@@ -146,24 +171,32 @@ function fmtSpan(min) {
 }
 
 // The member's slots drawn on a line that runs through the day, with "now" on it
-function dayTrack(labels, nowMin) {
+function dayTrack(labels, nowMin, womenOnly) {
   const slots = labels.map(parseSlot).filter((x) => x.start != null && x.end != null).sort((a, b) => a.start - b.start);
   if (!slots.length) return "";
   const from = Math.min(slots[0].start - 60, 6 * 60);
   const to = Math.max(slots[slots.length - 1].end + 60, 22 * 60);
   const at = (m) => ((Math.min(Math.max(m, from), to) - from) / (to - from)) * 100;
   const short = (l) => l.replace(":00", "");
+  // For her: the women-only stretch in full colour, shared hours lighter
+  const only = womenOnly
+    ? womenOnly
+        .map(parseSlot)
+        .filter((x) => x.start != null)
+        .map((x) => `<span class="day-slot ${nowMin >= x.start && nowMin < x.end ? "live" : ""} ${nowMin >= x.end ? "gone" : ""}" style="left:${at(x.start)}%;width:${at(x.end) - at(x.start)}%"></span>`)
+        .join("")
+    : "";
   const bars = slots
     .map((x) => {
       const live = nowMin >= x.start && nowMin < x.end;
       const gone = nowMin >= x.end;
       const mid = at((x.start + x.end) / 2);
       const side = mid < 25 ? "start" : mid > 75 ? "end" : "mid";
-      return `<span class="day-slot ${live ? "live" : ""} ${gone ? "gone" : ""}" style="left:${at(x.start)}%;width:${at(x.end) - at(x.start)}%"></span>
+      return `<span class="day-slot ${womenOnly ? "shared" : live ? "live" : ""} ${gone ? "gone" : ""}" style="left:${at(x.start)}%;width:${at(x.end) - at(x.start)}%"></span>
         <span class="day-label ${side} ${gone ? "gone" : ""}" style="${side === "end" ? `right:${100 - at(x.end)}%` : side === "start" ? `left:${at(x.start)}%` : `left:${mid}%`}">${escapeHtml(short(x.startLabel))} – ${escapeHtml(short(x.endLabel))}</span>`;
     })
     .join("");
-  return `<span class="day-line"></span>${bars}<span class="day-now" style="left:${at(nowMin)}%"><i>Now</i></span>`;
+  return `<span class="day-line"></span>${bars}${only}<span class="day-now" style="left:${at(nowMin)}%"><i>Now</i></span>`;
 }
 
 // One plate goes on each side of the bar for every day trained this week
@@ -223,13 +256,19 @@ function say(line) {
 
 // The gym's live session decides whether a member can go in, not just the clock
 function canEnterNow(t, gender) {
-  return t.activeSession !== "Closed" && (!t.enforceGenderTiming || t.activeSession === "Mixed" || t.activeSession === gender);
+  return t.activeSession !== "Closed" && (!t.enforceGenderTiming || !gender || t.activeSession !== "Female" || gender === "Female");
+}
+
+// keep the open pass in step with the gym
+function syncPass() {
+  if ($("passSheet").classList.contains("open")) renderPassState();
 }
 
 function renderTip({ gender, t, nowMin, busy }) {
   if (!state.currentPassStudent || !gender || state.poking) return;
-  const next = nextOpening(gender === "Female" ? t.femaleSlots : t.maleSlots, nowMin);
-  const free = (state.snap.maxCapacity || 40) - (state.snap.insideCount || 0);
+  const next = nextOpening(slotsFor(t, gender), nowMin);
+  const c = crowdOf(state.snap);
+  const free = c.cap ? c.free : Infinity;
   if (state.inside) {
     setHeroRep("lift");
     say("Scan out when you leave");
@@ -240,7 +279,7 @@ function renderTip({ gender, t, nowMin, busy }) {
     setHeroRep(busy ? "curious" : "fired");
     const myDay = state.plan?.size && state.plan.has(new Date().getDay() || 7);
     const rest = state.plan?.size && !myDay;
-    say(free <= 0 ? "It's full. Give it a bit." : rest ? "Rest day. Or a bonus one?" : myDay && !busy ? "It's your day. Let's go!" : busy ? `Only ${free} spots left. Quick!` : "It's quiet. Let's go!");
+    say(free <= 0 ? "It's full. Give it a bit." : rest ? "Rest day. Or a bonus one?" : myDay && !busy ? "It's your day. Let's go!" : busy ? (c.cap ? `Only ${free} spots left. Quick!` : `${c.n} in there. It's busy!`) : "It's quiet. Let's go!");
   } else if (t.activeSession === "Closed") {
     setHeroRep("sleepy");
     say(next ? `Zzz... wake me at ${next.slot.startLabel.replace(":00", "")}` : "Zzz...");
@@ -284,7 +323,62 @@ function renderSchedule(timing) {
   renderStatus();
 }
 
-// ---- Pass sheet ----
+// ---- Pass ----
+// A running clock shows the guard this is the app, not a screenshot
+let clockTimer;
+function tickClock() {
+  const d = new Date();
+  const two = (n) => String(n).padStart(2, "0");
+  $("passClock").textContent = `${d.getHours() % 12 || 12}:${two(d.getMinutes())}:${two(d.getSeconds())} ${d.getHours() < 12 ? "AM" : "PM"}`;
+}
+// Don't let the screen go dark in the queue
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on) wakeLock = await navigator.wakeLock?.request("screen");
+    else {
+      await wakeLock?.release();
+      wakeLock = null;
+    }
+  } catch {
+    // not supported or battery saver: the pass still works
+  }
+}
+
+// One colour and one line: can this person walk in right now?
+function renderPassState() {
+  const m = state.currentPassStudent;
+  if (!m) return;
+  const t = state.timing;
+  const d = new Date();
+  const nowMin = d.getHours() * 60 + d.getMinutes();
+  const inside = Boolean(state.inside || state.isInside);
+  let [key, title, sub, mood] = ["ready", "Ready to scan", "", "excited"];
+  if (m.is_banned) [key, title, sub, mood] = ["stop", "Not allowed in", "Talk to the gym staff", "sad"];
+  else if (inside) {
+    const mins = state.insideSince ? Math.max(0, Math.round((Date.now() - new Date(state.insideSince.replace(" ", "T"))) / 60000)) : 0;
+    [key, title, sub, mood] = ["inside", "Scan to leave", mins ? `${fmtSpan(mins)} in the gym` : "You're inside", "happy"];
+  } else if (t && t.enforceGenderTiming) {
+    const own = nextOpening(slotsFor(t, m.gender), nowMin);
+    if (m.gender && canEnterNow(t, m.gender)) sub = own?.now ? `Open for you till ${own.slot.endLabel}` : "Open for you now";
+    else if (!m.gender) [key, title, sub, mood] = ["wait", "Set your hours", "Choose Male or Female in Profile", "curious"];
+    else [key, title, sub, mood] = ["wait", t.activeSession === "Female" ? "Women's hours" : "Gym is closed", own && !own.now ? `${own.today ? "Yours start" : "Back tomorrow"} at ${own.slot.startLabel}` : "The gym is closed right now", "sleepy"];
+  }
+  $("passSheet").dataset.state = key;
+  $("passState").textContent = title;
+  $("passStateSub").textContent = sub;
+  const rep = $("passMascot");
+  if (!rep.firstElementChild) rep.innerHTML = mascot(mood, { size: 96 });
+  else setMood(rep, mood);
+}
+
+$("passMore").addEventListener("click", () =>
+  openActionMenu($("passMore"), [
+    { label: "Save QR as image", icon: "download", onClick: saveQr },
+    { label: "Print pass", icon: "print", onClick: () => window.print() },
+    ...(state.viewing ? [] : [{ label: "Edit my details", icon: "user", href: "/profile" }]),
+  ])
+);
 let lastFocus = null;
 function openPassSheet() {
   if (!state.currentPassStudent) return;
@@ -293,7 +387,11 @@ function openPassSheet() {
   sheet.classList.add("open");
   sheet.setAttribute("aria-hidden", "false");
   document.documentElement.classList.add("ob-lock");
-  setTimeout(() => sheet.querySelector(".sheet-close")?.focus({ preventScroll: true }), 50);
+  renderPassState();
+  tickClock();
+  clockTimer = setInterval(tickClock, 1000);
+  keepAwake(true);
+  setTimeout(() => sheet.querySelector(".pv-close")?.focus({ preventScroll: true }), 50);
 }
 function closePassSheet() {
   const sheet = $("passSheet");
@@ -301,6 +399,8 @@ function closePassSheet() {
   sheet.classList.remove("open");
   sheet.setAttribute("aria-hidden", "true");
   document.documentElement.classList.remove("ob-lock");
+  clearInterval(clockTimer);
+  keepAwake(false);
   lastFocus?.focus?.({ preventScroll: true });
 }
 document.querySelectorAll("#passSheet [data-close]").forEach((el) => el.addEventListener("click", closePassSheet));
@@ -312,6 +412,15 @@ $("showPassBtn").addEventListener("click", openPassSheet);
 // The gate just scanned their pass: make the moment theirs
 let cheerTimer;
 function celebrate(entered, { done, target, streak, minutes }) {
+  if (document.hidden) {
+    notify({
+      title: entered ? "You're in!" : "Checked out",
+      body: entered ? `Day ${done} of ${target} this week. Go get it.` : minutes > 0 ? `${fmtSpan(minutes)} done. Nice work.` : "See you next time.",
+      tag: "gate",
+    });
+    return;
+  }
+  chime("ok");
   closePassSheet();
   document.querySelector(".verdict")?.remove();
   const el = document.createElement("div");
@@ -350,7 +459,8 @@ async function loadWeekSummary() {
   const box = $("weekSummary");
   if (!box) return;
   try {
-    const a = await api("/api/me/activity");
+    const roll = state.viewing ? state.currentPassStudent?.roll_no : "";
+    const a = await api(roll ? `/api/me/activity?roll=${encodeURIComponent(roll)}` : "/api/me/activity");
     const s = a.stats;
     const target = s.weeklyTarget || 3;
     const done = Math.min(s.thisWeekDays, 7);
@@ -384,7 +494,7 @@ async function loadWeekSummary() {
     const was = state.inside;
     state.inside = Boolean(s.isInside);
     state.insideSince = a.recent.find((v) => !v.exit_time)?.entry_time || "";
-    if (was !== undefined && was !== state.inside) celebrate(state.inside, { done, target, streak: s.currentStreak, minutes: a.recent[0]?.duration_minutes });
+    if (!state.viewing && was !== undefined && was !== state.inside) celebrate(state.inside, { done, target, streak: s.currentStreak, minutes: a.recent[0]?.duration_minutes });
     state.streak = s.currentStreak;
     state.trainedToday = trained.has(`${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`);
     renderStatus();
@@ -393,44 +503,144 @@ async function loadWeekSummary() {
   }
 }
 
-// ---- Install as an app ----
-let installEvent = null;
+// ---- Install as an app (phones only: a computer is never asked) ----
 const isApp = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-function offerInstall() {
-  let later = 0;
-  try {
-    later = Number(localStorage.getItem("installLater") || 0);
-  } catch {
-    // private mode
-  }
-  const show = !isApp() && (installEvent || isIos) && state.currentPassStudent && Date.now() - later > 14 * 86400000;
-  $("installCard").classList.toggle("hidden", !show);
+const isAndroid = /android/i.test(navigator.userAgent);
+const isIos = !isAndroid && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+// The APK lives on the site itself. Android asks once to allow installs from the browser.
+function downloadApk() {
+  const a = document.createElement("a");
+  a.href = "/app/iiitnr-gym.apk";
+  a.download = "IIITNR-Gym.apk";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showDialog({
+    title: "Downloading the app",
+    message: "When it's done, open IIITNR-Gym.apk and tap Install. If Android asks, allow installs from your browser.",
+    icon: "download",
+    confirmText: "Got it",
+    cancelText: "",
+  });
 }
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  installEvent = e;
-  offerInstall();
-});
-window.addEventListener("appinstalled", () => {
-  installEvent = null;
-  $("installCard").classList.add("hidden");
-});
-$("installLater").addEventListener("click", () => {
+
+const APK_URL = `${/^(localhost|127\.)/.test(location.hostname) ? "https://iiitnr-gym.vercel.app" : location.origin}/app/iiitnr-gym.apk`;
+const TWO_WEEKS = 14 * 86400000;
+const recently = (key) => {
   try {
-    localStorage.setItem("installLater", String(Date.now()));
+    return Date.now() - Number(localStorage.getItem(key) || 0) < TWO_WEEKS;
+  } catch {
+    return false; // private mode
+  }
+};
+const remember = (key) => {
+  try {
+    localStorage.setItem(key, String(Date.now()));
   } catch {
     // private mode
   }
+};
+
+// Signed in, but in a phone's browser. Android downloads the app, and an
+// iPhone adds the site to its home screen.
+function offerInstall() {
+  const show = (isAndroid || isIos) && !isApp() && Boolean(state.currentPassStudent) && !state.viewing && !recently("installLater");
+  $("installCard").classList.toggle("hidden", !show);
+  if (!show) return;
+  if (isAndroid) {
+    $("installTitle").textContent = "Get the Android app";
+    $("installText").textContent = "Your pass, pings and notices in one tap.";
+    $("installBtn").textContent = "Download";
+    clearTimeout(appPopupTimer);
+    appPopupTimer = setTimeout(maybeAppPopup, 1600); // once the launch screen has gone
+  }
+}
+
+// The popup comes once after signing in, and never over something they're using
+let appPopupTimer = null;
+function maybeAppPopup() {
+  const busy = onboardingOpen || $("passSheet").classList.contains("open") || document.querySelector(".verdict, .dlg");
+  if (busy || !state.currentPassStudent?.onboarded_at || recently("appPopupAt")) return;
+  remember("appPopupAt");
+  openAppPopup();
+}
+
+// A sheet of paper taped to the screen, with the app drawn on it
+function openAppPopup() {
+  if (document.querySelector(".pp")) return;
+  let code = "";
+  if (typeof window.qrcode === "function") {
+    const qr = window.qrcode(0, "M");
+    qr.addData(APK_URL);
+    qr.make();
+    code = qr.createDataURL(6, 6);
+  }
+  const wrap = document.createElement("div");
+  wrap.className = "dlg pp";
+  wrap.innerHTML = `
+    <div class="dlg-backdrop"></div>
+    <div class="pp-sheet" role="dialog" aria-modal="true" aria-labelledby="ppTitle" aria-describedby="ppText">
+      <i class="pp-tape"></i>
+      <button type="button" class="pp-x" aria-label="Close">&times;</button>
+      <div class="pp-art" aria-hidden="true">
+        <div class="pp-phone">
+          <b>Your gym pass</b>
+          <span class="pp-pass">
+            ${mascot("happy", { size: 92 })}
+            ${code ? `<img src="${code}" alt="" />` : ""}
+          </span>
+        </div>
+      </div>
+      <div class="pp-copy">
+        <h2 id="ppTitle">Your gym pass, <mark>in your pocket</mark></h2>
+        <p id="ppText">Get the Android app. Your pass, pings and notices in one tap.</p>
+        <button type="button" class="pp-get">${icon("download")}<span>Download the app</span></button>
+        <button type="button" class="pp-no">Not now</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  const before = document.activeElement;
+  const close = () => {
+    document.removeEventListener("keydown", onKey, true);
+    wrap.classList.remove("open");
+    setTimeout(() => wrap.remove(), 300);
+    before?.focus?.({ preventScroll: true });
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      return close();
+    }
+    if (e.key !== "Tab") return;
+    // keep the keyboard inside the sheet
+    const stops = [...wrap.querySelectorAll("button")];
+    const edge = e.shiftKey ? stops[0] : stops.at(-1);
+    if (document.activeElement === edge || !wrap.contains(document.activeElement)) {
+      e.preventDefault();
+      (e.shiftKey ? stops.at(-1) : stops[0]).focus();
+    }
+  };
+  document.addEventListener("keydown", onKey, true);
+  wrap.querySelector(".dlg-backdrop").addEventListener("click", close);
+  wrap.querySelector(".pp-x").addEventListener("click", close);
+  wrap.querySelector(".pp-no").addEventListener("click", close);
+  wrap.querySelector(".pp-get").addEventListener("click", () => {
+    close();
+    downloadApk();
+  });
+  requestAnimationFrame(() => wrap.classList.add("open"));
+  setTimeout(() => wrap.querySelector(".pp-get").focus({ preventScroll: true }), 60);
+}
+
+// Our own card does the asking, so the browser's banner stays away
+window.addEventListener("beforeinstallprompt", (e) => e.preventDefault());
+window.addEventListener("appinstalled", () => $("installCard").classList.add("hidden"));
+$("installLater").addEventListener("click", () => {
+  remember("installLater");
   $("installCard").classList.add("hidden");
 });
-$("installBtn").addEventListener("click", async () => {
-  if (installEvent) {
-    installEvent.prompt();
-    await installEvent.userChoice;
-    installEvent = null;
-    return offerInstall();
-  }
+$("installBtn").addEventListener("click", () => {
+  if (isAndroid) return downloadApk();
   // iPhone has no install button for websites: show the two taps
   showDialog({
     title: "Add it in two taps",
@@ -464,6 +674,7 @@ async function maybeOnboard(data) {
         showPassCard(saved);
         renderHeader();
         renderStatus();
+        offerInstall();
       }
       loadWeekSummary();
     },
@@ -486,56 +697,34 @@ initShell("home", (snap) => {
   gymName = snap.gymName;
   state.snap = snap;
   $("passGymName").textContent = snap.gymName;
-  // Their pass is up and something changed at the gate: it may be them
-  if ($("passSheet").classList.contains("open")) loadWeekSummary();
+  // Their pass is up, or the app is in the background with notifications on,
+  // and something changed at the gate: it may be them
+  if ($("passSheet").classList.contains("open") || (document.hidden && state.authUser && !state.viewing && getPref("notify"))) loadWeekSummary();
   if (snap.timing) renderSchedule(snap.timing);
   renderHeader();
+});
+
+// Someone was checked in or out at the gate: if it was them, the week card,
+// streak and "You're inside" update at once (and they get the celebration)
+onLive((reason) => {
+  if (["entry", "exit", "force-exit", "student-updated"].includes(reason) && state.authUser && state.currentPassStudent) loadWeekSummary();
 });
 
 function showPassCard(student, isInside = false) {
   state.currentPassStudent = student;
   state.isInside = isInside;
-  $("gymPassCard").classList.remove("hidden");
   $("showPassBtn").classList.remove("hidden");
 
-  const strip = $("passHeaderStrip");
-  strip.classList.remove("male", "female");
-  if (student.gender === "Male") strip.classList.add("male");
-  if (student.gender === "Female") strip.classList.add("female");
-
-  const genderPart = student.gender ? ` · ${student.gender}` : "";
   $("passStudentName").textContent = student.name;
-  $("passStudentMeta").textContent = `${student.roll_no}${student.branch ? ` · ${student.branch}` : ""}${genderPart}`;
+  $("passStudentMeta").textContent =
+    student.member_type === "staff" ? "Staff" : `${student.roll_no}${student.branch ? `  ·  ${student.branch}` : ""}`;
+  // Their face on the pass helps the guard; initials stay off it
+  $("passPhoto").classList.toggle("hidden", !student.photo);
+  $("passWho").classList.toggle("with-photo", Boolean(student.photo));
+  if (student.photo) $("passPhoto").src = student.photo;
+  else $("passPhoto").removeAttribute("src");
 
-  const badge = $("passStatusBadge");
-  const t = state.timing;
-  if (student.is_banned) {
-    badge.className = "badge badge-red";
-    badge.textContent = "Banned";
-  } else if (isInside) {
-    badge.className = "badge badge-blue";
-    badge.textContent = "Inside";
-  } else if (t && t.enforceGenderTiming && student.gender) {
-    const allowedNow = t.activeSession === "Mixed" || t.activeSession === student.gender;
-    if (allowedNow) {
-      badge.className = "badge badge-green";
-      badge.textContent = "Open now";
-    } else {
-      badge.className = "badge badge-amber";
-      badge.textContent =
-        t.activeSession === "Closed"
-          ? "Closed now"
-          : `${t.activeSession} hours now`;
-    }
-  } else {
-    badge.className = "badge badge-green";
-    badge.textContent = "Active";
-  }
-
-  // Rep stands behind the QR and reacts to whether the gate will let them in
-  const passMood = student.is_banned ? "sad" : badge.classList.contains("badge-amber") ? "sleepy" : "excited";
-  const rep = $("passMascot");
-  if (rep.firstElementChild?.dataset.mood !== passMood) rep.innerHTML = mascot(passMood, { size: 140 });
+  renderPassState();
 
   const qrBox = $("passQrBox");
   qrBox.innerHTML = "";
@@ -543,13 +732,11 @@ function showPassCard(student, isInside = false) {
     const qr = window.qrcode(0, "M");
     qr.addData(student.qr_token);
     qr.make();
-    const dataUrl = qr.createDataURL(8, 0);
+    const dataUrl = qr.createDataURL(8, 32);
     state.currentPassQrDataUrl = dataUrl;
     const img = document.createElement("img");
     img.src = dataUrl;
     img.alt = `QR Pass for ${student.roll_no}`;
-    img.width = 210;
-    img.height = 210;
     qrBox.appendChild(img);
   }
 }
@@ -589,6 +776,11 @@ async function completeFirebaseLogin(fbUser, auth, authMod) {
 
 // Staff may use any Google account; students only see college ones in the picker
 async function signInWithCollegeGoogle({ staff = false } = {}) {
+  try {
+    localStorage.removeItem("signedOut");
+  } catch {
+    // private mode
+  }
   const banner = $("authErrorBanner");
   const btn = $("googleLoginBtn");
   const btnText = $("googleLoginBtnText");
@@ -596,13 +788,26 @@ async function signInWithCollegeGoogle({ staff = false } = {}) {
   btn.disabled = true;
   if (btnText) btnText.textContent = "Signing in…";
 
+  const picker = { prompt: "select_account", ...(staff ? {} : { hd: state.allowedDomain }) };
+  const fail = (err) => {
+    sessionStorage.removeItem("fb_redir_pending");
+    banner.textContent = err?.message || "Google sign-in failed";
+    banner.classList.remove("hidden");
+    btn.disabled = false;
+    if (btnText) btnText.textContent = "Continue with Google";
+  };
   try {
     const { auth, authMod } = await getFirebaseAuth();
     const provider = new authMod.GoogleAuthProvider();
-    const picker = { prompt: "select_account", ...(staff ? {} : { hd: state.allowedDomain }) };
     provider.setCustomParameters(picker);
-
-    // Use popup on localhost (avoids browser 3rd-party storage partitioning on cross-origin redirect)
+    if (state.sameScreen) {
+      // Same screen: Google's page replaces this one, then brings them back;
+      // loadAuth() picks the result up with getRedirectResult
+      sessionStorage.setItem("fb_redir_pending", "1");
+      await authMod.signInWithRedirect(auth, provider);
+      return;
+    }
+    // Google's pop-up: works everywhere without extra setup
     const cred = await authMod.signInWithPopup(auth, provider);
     await completeFirebaseLogin(cred.user, auth, authMod);
   } catch (err) {
@@ -611,21 +816,38 @@ async function signInWithCollegeGoogle({ staff = false } = {}) {
         sessionStorage.setItem("fb_redir_pending", "1");
         const { auth, authMod } = await getFirebaseAuth();
         const provider = new authMod.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: "select_account", ...(staff ? {} : { hd: state.allowedDomain }) });
+        provider.setCustomParameters(picker);
         await authMod.signInWithRedirect(auth, provider);
         return;
       } catch (redirErr) {
-        banner.textContent = redirErr.message || "Google sign-in failed";
-        banner.classList.remove("hidden");
-        return;
+        return fail(redirErr);
       }
     }
-    banner.textContent = err.message || "Google sign-in failed";
-    banner.classList.remove("hidden");
-  } finally {
-    btn.disabled = false;
-    if (btnText) btnText.textContent = "Continue with Google";
+    if (err?.code === "auth/popup-closed-by-user" || err?.code === "auth/cancelled-popup-request") err = { message: "Sign-in was closed. Tap Continue with Google to try again." };
+    return fail(err);
   }
+  btn.disabled = false;
+  if (btnText) btnText.textContent = "Continue with Google";
+}
+
+// The launch screen goes once the first real screen is ready: Home or Sign-in.
+// The first time, the light gets to come on before it opens.
+const SPLASH_MIN = 1650; // ms; the intro in the splash styles is done by then
+let leaving = false;
+function bootDone() {
+  const d = document.documentElement;
+  if (leaving || !d.classList.contains("booting")) return;
+  leaving = true;
+  const { quick = true, start = 0 } = window.splash || {};
+  const shown = start ? performance.now() - start : 0;
+  setTimeout(() => {
+    d.classList.add("booted");
+    d.classList.remove("booting");
+    setTimeout(() => {
+      $("splash")?.remove();
+      d.classList.add("splash-gone");
+    }, 1000);
+  }, quick ? 0 : Math.max(0, SPLASH_MIN - shown));
 }
 
 async function loadAuth() {
@@ -635,24 +857,45 @@ async function loadAuth() {
 
     // Staff land on their own screens; ?view=pass or ?roll= keeps them here
     const params = new URLSearchParams(window.location.search);
+    // Staff go to their own screen; the launch screen stays up until it opens
     if (data.user && data.isGatekeeper && !data.isAdmin) return window.location.replace("/gate");
     if (data.user && data.isAdmin && !params.has("view") && !params.has("roll")) return window.location.replace("/admin");
     state.isAdmin = Boolean(data.isAdmin);
     state.firebaseConfig = data.firebaseConfig;
+    state.sameScreen = Boolean(data.sameScreen);
     state.allowedDomain = data.allowedDomain || "iiitnr.edu.in";
 
     if (!data.user && data.firebaseConfigured) {
       const hadPending = sessionStorage.getItem("fb_redir_pending") === "1";
+      // Back from Google: say so while the sign-in finishes
+      if (hadPending) {
+        $("googleLoginBtn").disabled = true;
+        if ($("googleLoginBtnText")) $("googleLoginBtnText").textContent = "Signing you in…";
+      }
+      // Only back-from-Google needs to wait for this; otherwise show Sign-in now
+      // and finish the check (a still-valid Google session) in the background
+      const check = (async () => {
       try {
         const { auth, authMod } = await getFirebaseAuth();
         const redirCred = await authMod.getRedirectResult(auth);
         if (typeof auth.authStateReady === "function") {
           await auth.authStateReady();
         }
-        const fbUser = redirCred?.user || auth.currentUser;
+        let fbUser = redirCred?.user || auth.currentUser;
+        let chose = false;
+        try {
+          chose = localStorage.getItem("signedOut") === "1";
+        } catch {
+          // private mode
+        }
+        // They signed out on purpose: don't sign them back in, and end Google's session here too
+        if (fbUser && chose && !redirCred?.user) {
+          await authMod.signOut(auth).catch(() => {});
+          fbUser = null;
+        }
         if (fbUser) {
           await completeFirebaseLogin(fbUser, auth, authMod);
-          return;
+          return true;
         }
         if (hadPending) {
           sessionStorage.removeItem("fb_redir_pending");
@@ -668,6 +911,9 @@ async function loadAuth() {
         banner.textContent = redirErr.message || "Google sign-in failed";
         banner.classList.remove("hidden");
       }
+      return false;
+      })();
+      if (hadPending && (await check)) return;
     }
 
     $("authSetupHint").classList.toggle("hidden", Boolean(data.firebaseConfigured));
@@ -679,9 +925,13 @@ async function loadAuth() {
         : data.user.email;
       $("loginFlowCard").classList.add("hidden");
       document.body.classList.remove("is-landing");
-      document.querySelector("meta[name=theme-color]").content = "#ffffff";
-      $("editProfileLink").classList.remove("hidden");
-      if (data.student) {
+      // An admin opened someone else's pass from Members: show that one, not their own
+      const own = String(data.student?.roll_no || "").toUpperCase();
+      state.viewing = Boolean(presetRollParam && data.isAdmin && presetRollParam.trim().toUpperCase() !== own);
+      if (state.viewing) {
+        await showRollPass(presetRollParam);
+      } else if (data.student) {
+        initBuddies();
         showPassCard(data.student);
         loadWeekSummary();
         maybeOnboard(data);
@@ -691,6 +941,7 @@ async function loadAuth() {
       }
       renderHeader();
       renderStatus();
+      bootDone();
     } else {
       if ($("weekSummary")) $("weekSummary").classList.add("hidden");
       renderHeader();
@@ -698,12 +949,13 @@ async function loadAuth() {
       $("loginFlowCard").classList.remove("hidden");
       // A pass opened by roll number (?roll=) keeps the normal page
       document.body.classList.toggle("is-landing", !presetRollParam);
-      $("editProfileLink").classList.add("hidden");
       const btnText = $("googleLoginBtnText");
       if (btnText) btnText.textContent = "Continue with Google";
+      bootDone();
     }
   } catch (err) {
     console.error("Auth check error:", err);
+    bootDone();
   }
 }
 
@@ -711,6 +963,12 @@ $("googleLoginBtn").addEventListener("click", () => signInWithCollegeGoogle());
 $("staffLoginBtn").addEventListener("click", () => signInWithCollegeGoogle({ staff: true }));
 
 $("logoutBtn").addEventListener("click", async () => {
+  try {
+    localStorage.setItem("signedOut", "1");
+    localStorage.removeItem("appPopupAt"); // the next sign-in may show the app popup again
+  } catch {
+    // private mode
+  }
   if (state.firebaseAuthInstance) {
     try {
       await state.firebaseAuthInstance.authMod.signOut(state.firebaseAuthInstance.auth);
@@ -718,11 +976,11 @@ $("logoutBtn").addEventListener("click", async () => {
       // ignore
     }
   }
+  await stopPush();
   await api("/api/auth/logout", { method: "POST" });
   state.authUser = null;
   state.currentPassStudent = null;
   closePassSheet();
-  $("gymPassCard").classList.add("hidden");
   $("showPassBtn").classList.add("hidden");
   renderStatus();
   await loadAuth();
@@ -744,27 +1002,27 @@ $("lookupPassForm")?.addEventListener("submit", async (e) => {
   }
 });
 
-$("downloadPassBtn").addEventListener("click", () => {
+function saveQr() {
   if (!state.currentPassStudent || !state.currentPassQrDataUrl) return;
   const a = document.createElement("a");
   a.href = state.currentPassQrDataUrl;
   a.download = `${state.currentPassStudent.roll_no}-gym-qr.png`;
   a.click();
-});
+}
 
-$("printPassBtn").addEventListener("click", () => window.print());
 
-const urlParams = new URLSearchParams(window.location.search);
-const presetRoll = urlParams.get("roll");
-if (presetRoll) {
-  if ($("lookupRollInput")) $("lookupRollInput").value = presetRoll;
-  api(`/api/students/pass?roll=${encodeURIComponent(presetRoll)}`)
-    .then((d) => {
-      showPassCard(d.student, d.isInside);
-      renderStatus();
-      openPassSheet();
-    })
-    .catch(() => {});
+async function showRollPass(roll) {
+  if ($("lookupRollInput")) $("lookupRollInput").value = roll;
+  try {
+    const d = await api(`/api/students/pass?roll=${encodeURIComponent(roll)}`);
+    state.inside = undefined;
+    showPassCard(d.student, d.isInside);
+    renderStatus();
+    openPassSheet();
+    loadWeekSummary();
+  } catch (err) {
+    toast(err.message, "error");
+  }
 }
 
 loadAuth();

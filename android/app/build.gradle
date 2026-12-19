@@ -1,0 +1,46 @@
+// The website as an Android app (a Trusted Web Activity). The site itself stays the
+// source of truth: deploying the site updates the app, no new upload needed.
+plugins { id "com.android.application" }
+
+def host = "iiitnr-gym.vercel.app"
+
+android {
+    namespace "com.iiitnr.gym"
+    compileSdk 36
+    defaultConfig {
+        applicationId "com.iiitnr.gym" // can never change once it is on Google Play
+        minSdk 24
+        targetSdk 36
+        versionCode 1 // +1 for every upload to Google Play
+        versionName "1.0"
+        manifestPlaceholders = [host: host]
+        resValue "string", "app_name", "IIITNR Gym"
+        resValue "string", "asset_statements",
+            """[{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": { \\"namespace\\": \\"web\\", \\"site\\": \\"https://${host}\\" } }]"""
+    }
+    signingConfigs {
+        release {
+            // Filled in by make-release.sh; the key and its password never live in this folder
+            if (System.getenv("GYM_KEYSTORE")) {
+                storeFile file(System.getenv("GYM_KEYSTORE"))
+                storePassword System.getenv("GYM_KEY_PASSWORD")
+                keyAlias "gym"
+                keyPassword System.getenv("GYM_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            if (System.getenv("GYM_KEYSTORE")) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
+
+dependencies { implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0" }

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -14,8 +15,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Progress</title>
-  <link rel="stylesheet" href="/styles.css?v=25" />
-  <script type="module" src="/progress.js?v=22"></script>
+  <script>
+    (function (d) {
+      try {
+        var t = localStorage.getItem("theme") || "auto";
+        if (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) d.dataset.theme = "dark";
+      } catch (e) {}
+    })(document.documentElement);
+  </script>
+  <link rel="stylesheet" href="/styles.css?v=87" />
+  <script type="module" src="/progress.js?v=24"></script>
 </head>
 <body data-page="progress">
   <div class="app-shell">
@@ -39,7 +48,7 @@
           </div>
           <div class="occupancy-widget-val">
             <span id="sidebarInside">0</span>
-            <small id="sidebarCap">/ 40</small>
+            <small id="sidebarCap">inside</small>
           </div>
           <div class="progress-track">
             <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
@@ -123,6 +132,7 @@
             <div class="fl-head"><h3>Recent sessions</h3></div>
             <ul id="recentList" class="session-list"><li class="session-empty">No sessions yet.</li></ul>
           </section>
+          <footer class="signoff no-print"><strong>small<br/>plates<br/>add up.</strong><span>Made for IIIT Naya Raipur</span></footer>
         </div>
       </main>
     </div>

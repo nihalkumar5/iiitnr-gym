@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -14,8 +15,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Dashboard</title>
-  <link rel="stylesheet" href="/styles.css?v=25" />
-  <script type="module" src="/admin.js?v=22"></script>
+  <script>
+    (function (d) {
+      try {
+        var t = localStorage.getItem("theme") || "auto";
+        if (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) d.dataset.theme = "dark";
+      } catch (e) {}
+    })(document.documentElement);
+  </script>
+  <link rel="stylesheet" href="/styles.css?v=87" />
+  <script type="module" src="/admin.js?v=27"></script>
 </head>
 <body data-page="admin">
   <div class="app-shell">
@@ -39,7 +48,7 @@
           </div>
           <div class="occupancy-widget-val">
             <span id="sidebarInside">0</span>
-            <small id="sidebarCap">/ 40</small>
+            <small id="sidebarCap">inside</small>
           </div>
           <div class="progress-track">
             <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
@@ -83,14 +92,16 @@
 
         <div id="adminDashboard" class="dsh hidden">
           <section class="dsh-now">
+            <span class="dsh-anim" aria-hidden="true"><i class="g1"></i><i class="g2"></i><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span>
             <span id="dashHeroSession" class="dsh-chip">Gym hours</span>
-            <p class="dsh-num"><strong id="admInside">0</strong><span id="dashCap">of 40 inside</span></p>
+            <p class="dsh-num"><strong id="admInside">0</strong><span id="dashCap">inside now</span></p>
             <p id="dashHeroSub" class="dsh-sub">Quiet right now</p>
             <span id="dashRep" class="dsh-rep" aria-hidden="true"></span>
             <div id="dashPegs" class="dsh-pegs" aria-hidden="true"></div>
           </section>
 
           <div id="dashTodo" class="dsh-todo hidden"></div>
+
 
           <div class="dsh-tiles">
             <div class="dsh-tile t-pink"><strong id="admToday">0</strong><span>visits today</span></div>
@@ -104,6 +115,17 @@
             <div id="hourChart" class="hours"></div>
           </section>
 
+          <section class="dsh-insights" aria-labelledby="insTitle">
+            <div class="ins-head">
+              <h3 id="insTitle">How it's going</h3>
+              <div class="ins-tabs" role="group" aria-label="Period">
+                <button type="button" data-range="week" aria-pressed="true">This week</button>
+                <button type="button" data-range="month" aria-pressed="false">This month</button>
+              </div>
+            </div>
+            <div id="insBody" class="ins-body"><p class="ins-wait">Adding it up…</p></div>
+          </section>
+
           <section class="dsh-list dsh-inside">
             <div class="fl-head"><h3>Inside now</h3><a href="/live">See all</a></div>
             <ul id="dashInsideList" class="rows"></ul>
@@ -111,6 +133,15 @@
           <section class="dsh-list dsh-recent">
             <div class="fl-head"><h3>Just happened</h3><a href="/history">History</a></div>
             <ul id="dashRecent" class="rows"></ul>
+          </section>
+
+          <section class="dsh-notice" aria-labelledby="ntTitle">
+            <div class="nt-head"><span class="notice-ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></span><div><h3 id="ntTitle">Notice for everyone</h3><p id="ntSub">Shows on every member's home screen, with a notification</p></div></div>
+            <div id="ntLive" class="nt-live hidden"><p id="ntText"></p><small id="ntWhen"></small><div class="nt-actions"><button type="button" id="ntEdit">Edit</button><button type="button" id="ntRemove" class="danger">Take down</button></div></div>
+            <form id="ntForm" class="nt-form">
+              <textarea id="ntInput" rows="2" maxlength="240" placeholder="Gym closed tomorrow for cleaning. See you Monday!" aria-label="Notice text"></textarea>
+              <div class="nt-row"><span id="ntCount">0/240</span><button type="submit">Post notice</button></div>
+            </form>
           </section>
         </div>
       </main>

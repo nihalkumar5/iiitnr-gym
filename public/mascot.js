@@ -23,11 +23,12 @@ const POSES = {
 export const MOODS = POSES.rep;
 const poseFor = (mood, who) => (POSES[who].includes(mood) ? mood : "happy");
 // Rep wears a violet kit in the women's look (set by applyLook in shared.js)
-const kit = (who) => (who === "rep" && document.documentElement.dataset.look === "her" ? "her" : who);
-const src = (mood, who) => `/rep/${kit(who)}-${poseFor(mood, who)}.webp`;
+// (her: true asks for the violet kit whatever the page look, e.g. a woman scanned at the gate)
+const kit = (who, her) => (who === "rep" && (her ?? document.documentElement.dataset.look === "her") ? "her" : who);
+const src = (mood, who, her) => `/rep/${kit(who, her)}-${poseFor(mood, who)}.webp`;
 
 export function mascot(mood = "happy", opts = {}) {
-  const { size = 96, className = "", label = "", who: name = "rep" } = opts;
+  const { size = 96, className = "", label = "", who: name = "rep", her } = opts;
   const id = `${PREFIX}${++uid}`;
   const who = POSES[name] ? name : "rep";
   const m = poseFor(mood, who);
@@ -36,9 +37,9 @@ export function mascot(mood = "happy", opts = {}) {
   <svg viewBox="0 0 200 210" class="mascot-svg">
     <defs><filter id="${id}" x="-20%" y="-100%" width="140%" height="300%"><feGaussianBlur stdDeviation="4"/></filter></defs>
     <g class="mascot-shadow"><ellipse cx="100" cy="199" rx="54" ry="6" fill="#1c1412" opacity=".35" filter="url(#${id})"/></g>
-    <g class="mascot-body"><g class="mascot-face"><image class="mascot-img" href="${src(m, who)}" x="-20" y="-30" width="240" height="240"/></g></g>
+    <g class="mascot-body"><g class="mascot-face"><image class="mascot-img" href="${src(m, who, her)}" x="-20" y="-30" width="240" height="240"/></g></g>
     <g class="mascot-z" fill="#1c1412" font-family="Bricolage Grotesque, system-ui, sans-serif" font-weight="800">
-      <text x="172" y="46" font-size="26">z</text><text x="192" y="24" font-size="18">z</text>
+      <text x="146" y="58" font-size="24">z</text><text x="162" y="40" font-size="17">z</text>
     </g>
   </svg>
 </span>`;

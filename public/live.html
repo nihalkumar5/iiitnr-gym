@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -14,8 +15,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Live</title>
-  <link rel="stylesheet" href="/styles.css?v=25" />
-  <script type="module" src="/gate.js?v=22"></script>
+  <script>
+    (function (d) {
+      try {
+        var t = localStorage.getItem("theme") || "auto";
+        if (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) d.dataset.theme = "dark";
+      } catch (e) {}
+    })(document.documentElement);
+  </script>
+  <link rel="stylesheet" href="/styles.css?v=87" />
+  <script type="module" src="/gate.js?v=31"></script>
 </head>
 <body data-page="live">
   <div class="app-shell">
@@ -39,7 +48,7 @@
           </div>
           <div class="occupancy-widget-val">
             <span id="sidebarInside">0</span>
-            <small id="sidebarCap">/ 40</small>
+            <small id="sidebarCap">inside</small>
           </div>
           <div class="progress-track">
             <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
@@ -94,6 +103,7 @@
             <input type="search" id="rosterSearch" class="lv-search" placeholder="Find by name or roll number" aria-label="Find by name or roll number" />
           </div>
           <ul id="rosterList" class="lv-list"></ul>
+          <button type="button" id="closeGymBtn" class="lv-close hidden"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Close the gym</span><small id="closeGymNote"></small></button>
         </div>
       </main>
     </div>

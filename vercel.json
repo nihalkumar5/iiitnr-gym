@@ -5,12 +5,45 @@
   "buildCommand": "",
   "outputDirectory": "public",
   "cleanUrls": true,
-  "regions": ["bom1"],
+  "regions": [
+    "bom1"
+  ],
   "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/index" },
-    { "source": "/student", "destination": "/index.html" }
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/__/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/student",
+      "destination": "/index.html"
+    }
   ],
   "functions": {
-    "api/index.mjs": { "maxDuration": 30 }
-  }
+    "api/index.mjs": {
+      "maxDuration": 30
+    }
+  },
+  "headers": [
+    {
+      "source": "/app/(.*)\\.apk",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/vnd.android.package-archive"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "attachment; filename=\"IIITNR-Gym.apk\""
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        }
+      ]
+    }
+  ]
 }

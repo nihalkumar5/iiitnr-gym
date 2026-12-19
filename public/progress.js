@@ -1,5 +1,5 @@
-import { $, api, escapeHtml, fmtTime, initShell, daysToSet } from "/shared.js?v=21";
-import { mascot } from "/mascot.js?v=21";
+import { $, api, escapeHtml, fmtTime, initShell, daysToSet, onLive } from "/shared.js?v=28";
+import { mascot } from "/mascot.js?v=23";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const SHORT_MONTHS = MONTHS.map((m) => m.slice(0, 3));
@@ -19,6 +19,13 @@ initShell("progress", null, (auth) => {
     return;
   }
   load();
+  // A scan at the gate, or a change to their plan: show it right away
+  onLive((reason) => {
+    if (["entry", "exit", "force-exit", "student-updated"].includes(reason)) load({ quiet: true });
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") load({ quiet: true });
+  });
 });
 
 function fmtDuration(min) {
@@ -31,6 +38,10 @@ function fmtDuration(min) {
 
 // Animate a number counting up from 0
 function countUp(el, to, format = (n) => String(n)) {
+  if (quietLoad) {
+    el.textContent = format(to);
+    return;
+  }
   const start = performance.now();
   const dur = 700;
   const step = (now) => {
@@ -42,7 +53,10 @@ function countUp(el, to, format = (n) => String(n)) {
   requestAnimationFrame(step);
 }
 
-async function load() {
+// quiet: a live refresh, so numbers jump to their new value instead of counting up again
+let quietLoad = false;
+async function load({ quiet = false } = {}) {
+  quietLoad = quiet;
   try {
     activity = await api("/api/me/activity");
   } catch (err) {

@@ -1,13 +1,13 @@
 // Makes the site an app: it opens without a connection, and a student's pass
 // still shows at the gate when the network doesn't.
-const SHELL = "shell-v1";
+const SHELL = "shell-v10"; // bump when a picture changes: pictures are kept until then
 const MINE = "mine-v1"; // this student's own data; wiped on sign-out
 const PAGES = ["/", "/progress", "/profile"];
 const FILES = [
-  "/styles.css?v=25", "/student.js?v=23", "/progress.js?v=22", "/profile.js?v=22",
-  "/shared.js?v=21", "/mascot.js?v=21", "/onboarding.js?v=21", "/vendor/qrcode.min.js",
-  "/iiitnr-logo.png", "/icon-192.png", "/manifest.json",
-  "/rep/rep-happy.webp", "/rep/rep-excited.webp", "/rep/rep-sleepy.webp", "/rep/rep-fired.webp",
+  "/styles.css?v=87", "/student.js?v=43", "/progress.js?v=24", "/profile.js?v=29",
+  "/shared.js?v=28", "/mascot.js?v=23", "/onboarding.js?v=26", "/buddies.js?v=3", "/vendor/qrcode.min.js",
+  "/iiitnr-logo.png", "/icon-192.png", "/icon-512.png", "/manifest.json",
+  "/rep/rep-happy.webp", "/rep/rep-lift.webp", "/rep/rep-excited.webp", "/rep/rep-sleepy.webp", "/rep/rep-fired.webp",
   "/rep/disk-happy.webp", "/rep/sip-happy.webp", "/rep/twins-happy.webp",
 ];
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com", "api.fontshare.com", "cdn.fontshare.com"];
@@ -87,6 +87,7 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (request.method !== "GET") return;
+  if (url.origin === location.origin && (url.pathname.startsWith("/__/") || url.pathname.startsWith("/app/"))) return; // sign-in pages and the APK: never cached
   if (url.origin !== location.origin) {
     if (FONT_HOSTS.includes(url.hostname)) e.respondWith(savedFirst(request));
     return;
@@ -98,4 +99,51 @@ self.addEventListener("fetch", (e) => {
   if (request.mode === "navigate") e.respondWith(freshFirst(request, url.pathname));
   else if (/\.(webp|png)$/.test(url.pathname)) e.respondWith(savedFirst(request));
   else e.respondWith(freshFirst(request, url.pathname + url.search));
+});
+
+// A push from the server: works with the app closed. If the app is on screen it
+// shows its own toast instead, so nobody is told twice.
+self.addEventListener("push", (e) => {
+  let msg = {};
+  try {
+    msg = e.data?.json() || {};
+  } catch {
+    // not one of ours: show a plain notification below
+  }
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      const seen = wins.filter((w) => w.visibilityState === "visible" && new URL(w.url).origin === location.origin);
+      if (seen.length) return seen.forEach((w) => w.postMessage({ type: "push", msg }));
+      return self.registration.showNotification(msg.title || "IIIT-NR Gym", {
+        body: msg.body || "",
+        tag: msg.tag || "gym",
+        renotify: msg.kind === "ping",
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        vibrate: [60, 40, 60],
+        data: { url: msg.url || "/", from: msg.from },
+        actions: msg.kind === "ping" && msg.from ? [{ action: "On my way!", title: "On my way!" }, { action: "Not today", title: "Not today" }] : [],
+      });
+    })
+  );
+});
+
+// Tapping a notification opens the app (or brings it to the front). A ping can
+// be answered right from the notification.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const { url = "/", from } = e.notification.data || {};
+  const openApp = async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const open = wins.find((w) => new URL(w.url).origin === location.origin);
+    if (!open) return self.clients.openWindow(url);
+    await open.focus();
+    return open.navigate?.(url);
+  };
+  if (!e.action || !from) return e.waitUntil(openApp());
+  e.waitUntil(
+    fetch("/api/friends/ping", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: from, message: e.action }) })
+      .then((res) => (res.ok ? null : openApp()))
+      .catch(openApp)
+  );
 });

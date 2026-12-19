@@ -9,14 +9,18 @@ import {
   generateQrToken,
   getActiveTimingInfo,
   normalizeRollNo,
+  isRollNo,
+  closingTimeFor,
   nowLocalIso,
   settingsFromMap,
   cleanTrainingDays,
   computeStreaks,
 } from "./lib/util.mjs";
+import { isPushSubscription, sendPush, vapidKeys } from "./lib/push.mjs";
 import { store } from "./lib/store/index.mjs";
 import {
   ALLOWED_DOMAIN,
+  getSessionSecret,
   getSessionUser,
   isAllowedCollegeEmail,
   signToken,
@@ -40,6 +44,7 @@ const MIME_TYPES = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".webp": "image/webp",
+  ".apk": "application/vnd.android.package-archive",
   ".png": "image/png",
   ".ico": "image/x-icon",
 };
@@ -95,6 +100,54 @@ async function readJsonBody(req) {
 }
 
 const VALID_ROLES = new Set(["student", "gatekeeper", "admin"]);
+// In and out within this many minutes is a double scan, not a workout
+const RESCAN_MINUTES = 2;
+// What a friend can send. Fixed lines keep pings friendly and spam-free.
+const PING_MESSAGES = ["Gym chalein?", "I'm at the gym. Come!", "Leg day today?", "Skipping today? Not allowed.", "On my way!", "Not today"];
+const PING_EVERY = 10; // minutes between two pings to the same friend
+const firstName = (name) => String(name || "").trim().split(/\s+/)[0];
+
+// Minutes until `mine` (my last ping to them) allows another. Answering is always allowed.
+function pingWait(mine, theirs, now) {
+  if (!mine || (theirs && theirs.at >= mine.at)) return 0;
+  return Math.max(0, PING_EVERY - diffMinutes(mine.at, now));
+}
+
+// What the buddy list shows: their last ping to me (today's, not last week's),
+// whether I've answered it, and how long until I can ping them again
+function pingState(mine, theirs, now) {
+  const ago = theirs ? diffMinutes(theirs.at, now) : Infinity;
+  return {
+    wait: pingWait(mine, theirs, now),
+    ping: ago < 12 * 60 ? { message: theirs.message, ago, answered: Boolean(mine && mine.at > theirs.at) } : null,
+  };
+}
+
+const pushAccepted = (link, by) =>
+  pushTo(link.from_id, { kind: "friend", title: `${by.name} is your gym buddy now`, body: "Ping them when you're going.", tag: `buddy-${link.id}`, url: "/#buddies" });
+
+// Notify every device this member turned notifications on for. Returns how many
+// it reached. Awaited, because a serverless function stops once it has answered.
+async function pushTo(studentId, payload) {
+  try {
+    const subs = await store.pushSubsOf(studentId);
+    const results = await Promise.all(
+      subs.map(async (sub) => {
+        const r = await sendPush(sub, payload, {
+          secret: getSessionSecret(),
+          subject: "https://iiitnr-gym.vercel.app",
+          ttl: payload.kind === "ping" ? 2 * 3600 : 3 * 86400, // an old "Gym chalein?" helps nobody
+        });
+        if (r === "gone") await store.deletePushSub(sub.endpoint, studentId);
+        return r;
+      })
+    );
+    return results.filter((r) => r === "ok").length;
+  } catch (err) {
+    console.error("Push failed:", err.message);
+    return 0;
+  }
+}
 const VALID_GOALS = new Set(["muscle", "fat-loss", "strength", "fitness", "active"]);
 const VALID_EXPERIENCE = new Set(["beginner", "intermediate", "advanced"]);
 
@@ -108,12 +161,16 @@ async function getStudentActivity(student) {
   const visits = await store.visitsForStudent(student.id);
 
   // One entry per calendar day with total minutes that day
+  // A visit still going counts the minutes so far, so "Time in gym" moves while they're in
+  const now = nowLocalIso();
+  const minutesOf = (v) => (v.exit_time ? v.duration_minutes || 0 : diffMinutes(v.entry_time, now));
   const days = {};
   for (const v of visits) {
+    if (v.exit_time && (v.duration_minutes || 0) < RESCAN_MINUTES) continue; // a double scan
     const key = String(v.entry_time).slice(0, 10);
     if (!days[key]) days[key] = { date: key, visits: 0, minutes: 0 };
     days[key].visits += 1;
-    days[key].minutes += v.duration_minutes || 0;
+    days[key].minutes += minutesOf(v);
   }
 
   const today = new Date();
@@ -130,8 +187,9 @@ async function getStudentActivity(student) {
   const thisWeekDays = dayList.filter((d) => d.date >= dayKey(weekStart)).length;
   const thisMonthDays = dayList.filter((d) => d.date.startsWith(monthPrefix)).length;
 
-  const completed = visits.filter((v) => v.duration_minutes != null);
-  const totalMinutes = completed.reduce((sum, v) => sum + (v.duration_minutes || 0), 0);
+  const completed = visits.filter((v) => v.duration_minutes != null && v.duration_minutes >= RESCAN_MINUTES);
+  const doneMinutes = completed.reduce((sum, v) => sum + (v.duration_minutes || 0), 0);
+  const totalMinutes = visits.reduce((sum, v) => sum + minutesOf(v), 0);
 
   return {
     days: dayList,
@@ -140,7 +198,7 @@ async function getStudentActivity(student) {
       totalDays: dayList.length,
       totalVisits: visits.length,
       totalMinutes,
-      avgMinutes: completed.length ? Math.round(totalMinutes / completed.length) : 0,
+      avgMinutes: completed.length ? Math.round(doneMinutes / completed.length) : 0,
       currentStreak,
       longestStreak,
       thisWeekDays,
@@ -190,13 +248,17 @@ async function getAuthContext(req) {
 }
 
 // The front desk only needs to know who someone is, so that is all it gets.
-const forGuard = (student) => ({ name: student.name, roll_no: student.roll_no });
+const forGuard = (student) => ({ name: student.name, roll_no: student.roll_no, member_type: student.member_type || "student", gender: student.gender || "" });
 function snapshotForGuard(snap) {
-  const row = ({ visit_id, name, roll_no, entry_time, exit_time }) => ({ visit_id, name, roll_no, entry_time, exit_time });
+  // gender: so the desk can see a man still inside when women's hours begin
+  const row = ({ visit_id, name, roll_no, entry_time, exit_time, gender }) => ({ visit_id, name, roll_no, entry_time, exit_time, gender });
   return {
     gymName: snap.gymName,
     maxCapacity: snap.maxCapacity,
     insideCount: snap.insideCount,
+    insideMale: snap.insideMale,
+    insideFemale: snap.insideFemale,
+    insideStaff: snap.insideStaff,
     todayVisits: snap.todayVisits,
     insideList: snap.insideList.map(row),
     todayList: snap.todayList.map(row),
@@ -227,6 +289,41 @@ function csvCell(val) {
   return str;
 }
 
+// Who is inside, by the hours they use, and how many of them are staff
+function insideSplit(rows) {
+  let insideMale = 0;
+  let insideFemale = 0;
+  let insideStaff = 0;
+  for (const r of rows) {
+    if (r.gender === "Male") insideMale += 1;
+    else if (r.gender === "Female") insideFemale += 1;
+    if (r.member_type === "staff") insideStaff += 1;
+  }
+  return { insideMale, insideFemale, insideStaff };
+}
+
+// Nobody scanned them out: once the opening they came in during has been over
+// for a while, check them out at its closing time. Runs on ordinary requests
+// (there is no clock on a serverless host), at most once a minute.
+const AUTO_GRACE_MIN = 30;
+let autoCheckedAt = 0;
+async function autoCheckOut() {
+  if (Date.now() - autoCheckedAt < 60 * 1000) return 0;
+  autoCheckedAt = Date.now();
+  const settings = await getSettingsMap();
+  const now = nowLocalIso();
+  let closed = 0;
+  for (const v of await store.insideVisits()) {
+    const closeAt = closingTimeFor(v.entry_time, settings);
+    if (!closeAt || diffMinutes(closeAt, now) < AUTO_GRACE_MIN) continue;
+    const exit = closeAt < v.entry_time ? v.entry_time : closeAt;
+    await store.closeVisit(v, exit, diffMinutes(v.entry_time, exit), "AUTO");
+    closed += 1;
+  }
+  if (closed) await broadcastUpdate("auto-exit");
+  return closed;
+}
+
 async function getStatusSnapshot() {
   const settings = await getSettingsMap();
   const timing = getActiveTimingInfo(settings);
@@ -246,6 +343,7 @@ async function getStatusSnapshot() {
     name: v.name,
     branch: v.branch,
     gender: v.gender,
+    member_type: v.member_type || "student",
   }));
   const todayList = today.map(({ id, student_id, ...rest }) => ({ visit_id: id, ...rest }));
 
@@ -253,6 +351,7 @@ async function getStatusSnapshot() {
     gymName: settings.gymName,
     maxCapacity: settings.maxCapacity,
     insideCount: insideList.length,
+    ...insideSplit(insideList),
     totalStudents,
     bannedCount,
     todayVisits: todayList.length,
@@ -307,13 +406,20 @@ async function handleApi(req, res, url) {
   if (pathname === "/api/auth/me" && method === "GET") {
     const ctx = await getAuthContext(req);
     const { settings } = ctx;
+    // Same-screen sign-in needs <site>/__/auth/handler added to the Google
+    // project's OAuth redirect URIs. Until that's done, AUTH_SAME_SCREEN stays
+    // off and sign-in uses Google's pop-up, which needs nothing extra.
+    const sameScreen = process.env.AUTH_SAME_SCREEN === "1";
     const firebaseConfig =
       settings.firebaseApiKey &&
       settings.firebaseAuthDomain &&
       settings.firebaseProjectId
         ? {
             apiKey: settings.firebaseApiKey,
-            authDomain: settings.firebaseAuthDomain,
+            // Same screen: this site itself, whose /__/auth/* is passed through to Firebase
+            authDomain: sameScreen
+              ? String(req.headers["x-forwarded-host"] || req.headers.host || settings.firebaseAuthDomain).split(",")[0].trim()
+              : settings.firebaseAuthDomain,
             projectId: settings.firebaseProjectId,
           }
         : null;
@@ -326,6 +432,7 @@ async function handleApi(req, res, url) {
       isGatekeeper: ctx.isGatekeeper,
       adminEmails: ctx.isAdmin ? settings.adminEmails : undefined,
       firebaseConfigured: Boolean(firebaseConfig),
+      sameScreen,
       firebaseConfig,
       allowedDomain: ALLOWED_DOMAIN,
     });
@@ -445,6 +552,22 @@ async function handleApi(req, res, url) {
     const newTarget = newDays
       ? newDays.split(",").length // the plan sets the weekly goal
       : targetNum >= 1 && targetNum <= 7 ? targetNum : student.weekly_target || 3;
+    const newType =
+      body.member_type !== undefined
+        ? body.member_type === "staff" ? "staff" : "student"
+        : student.member_type || "student";
+    let newPhoto = student.photo || "";
+    if (body.photo !== undefined) {
+      const photo = String(body.photo || "");
+      // A small picture the page has already cropped and shrunk; nothing else
+      if (photo && !/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(photo)) {
+        return sendJson(res, 400, { error: "That picture didn't work. Try a JPG or PNG." });
+      }
+      if (photo.length > 200 * 1024) {
+        return sendJson(res, 400, { error: "That picture is too big. Try a smaller one." });
+      }
+      newPhoto = photo;
+    }
     const onboardedAt =
       body.complete_onboarding && !student.onboarded_at
         ? nowLocalIso()
@@ -455,6 +578,10 @@ async function handleApi(req, res, url) {
     }
     if (!newRoll) {
       return sendJson(res, 400, { error: "Please enter your roll number" });
+    }
+    // Students type the 9 digits on their college ID; staff keep the code made for them
+    if (newType === "student" && body.roll_no !== undefined && !isRollNo(newRoll)) {
+      return sendJson(res, 400, { error: "Roll number is 9 digits, like 263200113" });
     }
     if (body.complete_onboarding && !newGender) {
       return sendJson(res, 400, { error: "Please choose your gym hours" });
@@ -478,6 +605,8 @@ async function handleApi(req, res, url) {
       weekly_target: newTarget,
       training_days: newDays,
       onboarded_at: onboardedAt,
+      member_type: newType,
+      photo: newPhoto,
     });
     await broadcastUpdate("student-updated");
     return sendJson(res, 200, { student: updated });
@@ -524,24 +653,28 @@ async function handleApi(req, res, url) {
   }
 
   if (pathname === "/api/status" && method === "GET") {
+    await autoCheckOut();
     const ctx = await getAuthContext(req);
     const live = liveConfig(ctx.settings);
     if (!ctx.isGatekeeper) {
       // Visitors only need the head count: skip the heavier lists
-      const [insideCount] = await Promise.all([store.countInside()]);
+      const inside = await store.insideVisits();
       return sendJson(res, 200, {
         gymName: ctx.settings.gymName,
         maxCapacity: ctx.settings.maxCapacity,
-        insideCount,
+        insideCount: inside.length,
+        ...insideSplit(inside),
         timing: getActiveTimingInfo(ctx.settings),
+        role: ctx.role,
         live,
+        announcement: ctx.settings.announcement,
       });
     }
     const snap = await getStatusSnapshot();
     if (!ctx.isAdmin) {
-      return sendJson(res, 200, { ...snapshotForGuard(snap), live });
+      return sendJson(res, 200, { ...snapshotForGuard(snap), role: ctx.role, live, announcement: ctx.settings.announcement });
     }
-    return sendJson(res, 200, { ...snap, live });
+    return sendJson(res, 200, { ...snap, role: ctx.role, live, announcement: ctx.settings.announcement });
   }
 
   if (pathname === "/api/scan" && method === "POST") {
@@ -579,7 +712,7 @@ async function handleApi(req, res, url) {
     }
 
     if (student.role === "gatekeeper") {
-      return sendJson(res, 403, { error: "This is a staff account. It has no gym pass.", student: seen(student) });
+      return sendJson(res, 403, { error: "This is a front-desk account. It has no gym pass.", student: seen(student) });
     }
 
     const openVisit = await store.openVisitFor(student.id);
@@ -588,6 +721,16 @@ async function handleApi(req, res, url) {
 
     if (openVisit) {
       const duration = diffMinutes(openVisit.entry_time, now);
+      // Scanned in moments ago: most likely the same pass shown twice. Ask the
+      // desk before turning it into a check-out.
+      if (duration < RESCAN_MINUTES && !body.confirmExit) {
+        return sendJson(res, 409, {
+          error: `${student.name.split(/\s+/)[0]} came in just now. Check them out already?`,
+          code: rawCode,
+          rescan: true,
+          student: seen(student),
+        });
+      }
       const updatedVisit = await store.closeVisit(openVisit, now, duration, scanMethod);
 
       await broadcastUpdate("exit");
@@ -602,6 +745,18 @@ async function handleApi(req, res, url) {
       const settings = await getSettingsMap();
       const timing = getActiveTimingInfo(settings);
       const override = Boolean(body.override);
+
+      // Women's hours are for women only, and no one at the gate can override that.
+      // Women may also come during the men's hours.
+      if (timing.enforceGenderTiming && timing.activeSession === "Female" && student.gender === "Male") {
+        return sendJson(res, 403, {
+          error: "It's women's hours right now. Men can't come in.",
+          student: seen(student),
+          canOverride: false,
+          code: rawCode,
+          timing,
+        });
+      }
 
       if (timing.enforceGenderTiming && !override) {
         if (!student.gender) {
@@ -622,25 +777,13 @@ async function handleApi(req, res, url) {
             timing,
           });
         }
-        if (
-          timing.activeSession !== "Mixed" &&
-          student.gender !== timing.activeSession
-        ) {
-          return sendJson(res, 403, {
-            error: `It's ${timing.activeSession.toLowerCase()} hours right now.`,
-            student: { name: student.name, roll_no: student.roll_no },
-            canOverride: true,
-            code: rawCode,
-            timing,
-          });
-        }
       }
 
       const { maxCapacity } = settings;
       const insideCount = await store.countInside();
       const createdVisit = await store.insertVisit(student, now, scanMethod);
 
-      const capacityWarning = insideCount + 1 > maxCapacity;
+      const capacityWarning = maxCapacity > 0 && insideCount + 1 > maxCapacity;
       await broadcastUpdate("entry");
       return sendJson(res, 200, {
         action: "ENTRY",
@@ -651,6 +794,18 @@ async function handleApi(req, res, url) {
         snapshot: await board(),
       });
     }
+  }
+
+  // End of the day: the desk checks out everyone still inside in one go
+  if (pathname === "/api/visits/close-all" && method === "POST") {
+    if (!(await requireGatekeeper(req))) {
+      return sendJson(res, 403, { error: "Gatekeeper or Admin access required" });
+    }
+    const now = nowLocalIso();
+    const open = await store.insideVisits();
+    for (const v of open) await store.closeVisit(v, now, diffMinutes(v.entry_time, now), "CLOSE");
+    if (open.length) await broadcastUpdate("force-exit");
+    return sendJson(res, 200, { closed: open.length });
   }
 
   const forceExitMatch = pathname.match(/^\/api\/visits\/(\d+)\/force-exit$/);
@@ -836,7 +991,18 @@ async function handleApi(req, res, url) {
       return sendJson(res, 403, { error: "Admin access required" });
     }
     const rows = await store.listStudents((url.searchParams.get("q") || "").trim());
-    return sendJson(res, 200, { students: rows });
+    // Show the role that actually applies: an email on the admin list is an admin
+    // whatever the row says. `locked` tells the page why it can't be changed here.
+    const me = await getAuthContext(req);
+    const students = rows.map((row) => {
+      const listed = me.settings.adminEmails.includes(String(row.email || "").toLowerCase());
+      const locked = row.id === me.student?.id ? "self" : listed ? "listed" : "";
+      const { photo, ...rest } = row;
+      // photo_v changes when the picture does, so the browser fetches the new one
+      const photo_v = photo ? `${photo.length}${photo.slice(-6).replace(/[^A-Za-z0-9]/g, "")}` : "";
+      return { ...rest, has_photo: Boolean(photo), photo_v, member_type: row.member_type || "student", role: listed ? "admin" : row.role || "student", locked };
+    });
+    return sendJson(res, 200, { students });
   }
 
   if (pathname === "/api/students" && method === "POST") {
@@ -860,6 +1026,9 @@ async function handleApi(req, res, url) {
     if (!rollNo || !name) {
       return sendJson(res, 400, { error: role === "student" ? "Name and roll number are required" : "Name is required" });
     }
+    if (role === "student" && !isRollNo(rollNo)) {
+      return sendJson(res, 400, { error: "Roll number is 9 digits, like 263200113" });
+    }
 
     // The college email is how a member added here is matched to their
     // Google sign-in later; without it, signing in would create a duplicate.
@@ -880,6 +1049,20 @@ async function handleApi(req, res, url) {
       });
     }
     const emailTaken = await store.findStudentByEmail(email);
+    if (emailTaken && role !== "student") {
+      // Same rules as changing a role in the list: not your own, not a listed admin
+      const me = await getAuthContext(req);
+      const current = emailTaken.role || "student";
+      if (me.student?.id === emailTaken.id && role !== current) {
+        return sendJson(res, 400, { error: "That's your own email. Ask another admin to change your role." });
+      }
+      if (role !== "admin" && me.settings.adminEmails.includes(email)) {
+        return sendJson(res, 400, { error: "This email is on the admin list. Remove it in Settings first." });
+      }
+      const updated = await store.updateStudent(emailTaken.id, { role });
+      await broadcastUpdate("student-updated");
+      return sendJson(res, 200, { student: updated, existed: true });
+    }
     if (emailTaken) {
       return sendJson(res, 409, {
         error: `This email already belongs to ${emailTaken.roll_no}`,
@@ -901,6 +1084,252 @@ async function handleApi(req, res, url) {
 
     await broadcastUpdate("student-added");
     return sendJson(res, 201, { student: created });
+  }
+
+  // ---------------- NOTIFICATIONS ----------------
+  // A device turns push on (POST) or off (DELETE). The key is public by design.
+  if (pathname === "/api/push") {
+    const { student: me } = await getAuthContext(req);
+    if (!me) return sendJson(res, 401, { error: "Sign in first" });
+    if (method === "GET") return sendJson(res, 200, { key: vapidKeys(getSessionSecret()).publicKey });
+    const body = await readJsonBody(req);
+    if (method === "POST") {
+      const sub = { endpoint: String(body.endpoint || ""), p256dh: String(body.keys?.p256dh || ""), auth: String(body.keys?.auth || "") };
+      if (!isPushSubscription(sub)) return sendJson(res, 400, { error: "This browser's notifications aren't supported" });
+      await store.savePushSub(me.id, sub, nowLocalIso());
+      return sendJson(res, 200, { ok: true });
+    }
+    if (method === "DELETE") {
+      await store.deletePushSub(String(body.endpoint || ""), me.id);
+      return sendJson(res, 200, { ok: true });
+    }
+    return sendJson(res, 405, { error: "Not allowed" });
+  }
+
+  // ---------------- GYM BUDDIES ----------------
+  // Friends see whether each other is in the gym, and can send a "Gym chalein?" ping.
+  if (pathname.startsWith("/api/friends") || pathname === "/api/pings") {
+    const ctx = await getAuthContext(req);
+    const me = ctx.student;
+    if (!me) return sendJson(res, 401, { error: "Sign in first" });
+
+    if (pathname === "/api/friends" && method === "GET") {
+      const links = await store.friendLinksOf(me.id);
+      const inside = new Set((await store.insideVisits()).map((v) => Number(v.student_id)));
+      const now = nowLocalIso();
+      const people = [];
+      for (const link of links) {
+        const otherId = Number(link.from_id) === Number(me.id) ? link.to_id : link.from_id;
+        const other = await store.getStudent(otherId);
+        if (!other) continue;
+        const status = link.status === "accepted" ? "friend" : Number(link.from_id) === Number(me.id) ? "outgoing" : "incoming";
+        people.push({
+          link_id: link.id,
+          status,
+          name: other.name,
+          photo: other.photo || "",
+          member_type: other.member_type || "student",
+          // only friends learn whether you're in the gym
+          inside: status === "friend" ? inside.has(Number(other.id)) : undefined,
+          id: other.id,
+          ...(status === "friend" ? pingState(link.pings?.[me.id], link.pings?.[other.id], now) : {}),
+        });
+      }
+      const order = { incoming: 0, friend: 1, outgoing: 2 };
+      people.sort((a, b) => order[a.status] - order[b.status] || Number(b.inside || 0) - Number(a.inside || 0) || a.name.localeCompare(b.name));
+      return sendJson(res, 200, { friends: people });
+    }
+
+    if (pathname === "/api/friends" && method === "POST") {
+      const body = await readJsonBody(req);
+      const roll = normalizeRollNo(body.roll_no);
+      if (!isRollNo(roll)) return sendJson(res, 400, { error: "Roll number is 9 digits, like 263200113" });
+      const other = await store.findStudentByRoll(roll);
+      if (!other || (other.role || "student") === "gatekeeper") {
+        return sendJson(res, 404, { error: "No one with that roll number uses the app yet" });
+      }
+      if (Number(other.id) === Number(me.id)) return sendJson(res, 400, { error: "That's you!" });
+      const existing = await store.friendLinkBetween(me.id, other.id);
+      if (existing?.status === "accepted") return sendJson(res, 409, { error: `${other.name} is already your friend` });
+      if (existing && Number(existing.from_id) === Number(me.id)) return sendJson(res, 409, { error: "Request already sent" });
+      if (existing) {
+        // They asked first: asking back means yes
+        await store.acceptFriendLink(existing.id);
+        await Promise.all([broadcastUpdate("friends"), pushAccepted(existing, me)]);
+        return sendJson(res, 200, { ok: true, accepted: true, name: other.name });
+      }
+      const link = await store.addFriendLink(me.id, other.id);
+      await Promise.all([
+        broadcastUpdate("friends"),
+        pushTo(other.id, { kind: "friend", title: `${me.name} wants to be gym buddies`, body: "Tap to accept.", tag: `friend-${link.id}`, url: "/#buddies" }),
+      ]);
+      return sendJson(res, 201, { ok: true, name: other.name });
+    }
+
+    const linkMatch = pathname !== "/api/friends/ping" && pathname.match(/^\/api\/friends\/([\w-]+)(\/accept)?$/);
+    if (linkMatch) {
+      const link = await store.getFriendLink(linkMatch[1]);
+      const mine = link && [Number(link.from_id), Number(link.to_id)].includes(Number(me.id));
+      if (!mine) return sendJson(res, 404, { error: "Request not found" });
+      if (linkMatch[2] && method === "POST") {
+        if (Number(link.to_id) !== Number(me.id)) return sendJson(res, 403, { error: "Only they can accept it" });
+        if (link.status === "accepted") return sendJson(res, 200, { ok: true });
+        await store.acceptFriendLink(link.id);
+        await Promise.all([broadcastUpdate("friends"), pushAccepted(link, me)]);
+        return sendJson(res, 200, { ok: true });
+      }
+      if (!linkMatch[2] && method === "DELETE") {
+        await store.deleteFriendLink(link.id);
+        await broadcastUpdate("friends");
+        return sendJson(res, 200, { ok: true });
+      }
+    }
+
+    if (pathname === "/api/friends/ping" && method === "POST") {
+      const body = await readJsonBody(req);
+      const to = await store.getStudent(Number(body.to));
+      const link = to && (await store.friendLinkBetween(me.id, to.id));
+      if (!link || link.status !== "accepted") return sendJson(res, 403, { error: "You can only ping your friends" });
+      const at = (p) => p && { message: p.message, at: p.created_at };
+      const [mine, theirs] = await Promise.all([store.lastPing(me.id, to.id), store.lastPing(to.id, me.id)]);
+      const now = nowLocalIso();
+      const wait = pingWait(at(mine), at(theirs), now);
+      if (wait > 0) return sendJson(res, 429, { error: `You just pinged ${firstName(to.name)}. Try again in ${wait} min.` });
+      const message = PING_MESSAGES.includes(body.message) ? body.message : PING_MESSAGES[0];
+      const id = await store.addPing(me.id, to.id, message, now);
+      const [, devices] = await Promise.all([
+        broadcastUpdate("ping"),
+        pushTo(to.id, { kind: "ping", title: `${firstName(me.name)}: ${message}`, body: "From your gym buddy", tag: `ping-${id}`, url: "/#buddies", from: Number(me.id) }),
+      ]);
+      return sendJson(res, 200, { ok: true, devices });
+    }
+
+    if (pathname === "/api/pings" && method === "GET") {
+      const pings = await store.takeUnseenPings(me.id);
+      const out = [];
+      for (const p of pings) {
+        const from = await store.getStudent(p.from_id);
+        if (from) out.push({ id: String(p.id), from: from.name, photo: from.photo || "", message: p.message, at: p.created_at });
+      }
+      return sendJson(res, 200, { pings: out });
+    }
+    return sendJson(res, 404, { error: "Not found" });
+  }
+
+  // A notice for everyone ("Gym closed tomorrow"): post, replace or take down
+  if (pathname === "/api/announcement" && method === "PUT") {
+    if (!(await requireAdmin(req))) return sendJson(res, 403, { error: "Only admins can post notices" });
+    const body = await readJsonBody(req);
+    const text = String(body.text || "").trim().replace(/\s+/g, " ");
+    if (text.length > 240) return sendJson(res, 400, { error: "Keep it under 240 characters" });
+    const notice = text ? { id: Date.now().toString(36), text, at: nowLocalIso() } : null;
+    await store.setSettings({ announcement: notice ? JSON.stringify(notice) : "" });
+    await broadcastUpdate("announcement");
+    return sendJson(res, 200, { announcement: notice });
+  }
+
+  // How the gym did this week or month, next to the one before
+  if (pathname === "/api/insights" && method === "GET") {
+    if (!(await requireAdmin(req))) return sendJson(res, 403, { error: "Admin access required" });
+    const range = url.searchParams.get("range") === "month" ? "month" : "week";
+    const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let start;
+    let prevStart;
+    if (range === "week") {
+      start = new Date(today);
+      start.setDate(today.getDate() - ((today.getDay() + 6) % 7)); // Monday
+      prevStart = new Date(start);
+      prevStart.setDate(start.getDate() - 7);
+    } else {
+      start = new Date(today.getFullYear(), today.getMonth(), 1);
+      prevStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    }
+    const end = new Date(today);
+    end.setDate(today.getDate() + 1);
+    // the earlier period, cut at the same point (so a half-done week is fair)
+    const prevEnd = new Date(prevStart);
+    prevEnd.setDate(prevStart.getDate() + Math.round((end - start) / 86400000));
+    const real = (v) => !(v.exit_time && (v.duration_minutes || 0) < RESCAN_MINUTES);
+    const [now, before, students] = await Promise.all([
+      store.visitsBetween(day(start), day(end)),
+      store.visitsBetween(day(prevStart), day(prevEnd)),
+      store.listStudents(""),
+    ]);
+    const cur = now.filter(real);
+    const prev = before.filter(real);
+    const people = (list) => new Set(list.map((v) => Number(v.student_id))).size;
+    const timed = cur.filter((v) => v.exit_time && v.exit_method !== "AUTO");
+    const byWeekday = [0, 0, 0, 0, 0, 0, 0];
+    const byHour = {};
+    const perMember = new Map();
+    let men = 0;
+    let women = 0;
+    for (const v of cur) {
+      const d = new Date(String(v.entry_time).replace(" ", "T"));
+      byWeekday[(d.getDay() + 6) % 7] += 1;
+      byHour[d.getHours()] = (byHour[d.getHours()] || 0) + 1;
+      if (v.gender === "Male") men += 1;
+      else if (v.gender === "Female") women += 1;
+      const key = Number(v.student_id);
+      const m = perMember.get(key) || { id: key, name: v.name, days: new Set() };
+      m.days.add(String(v.entry_time).slice(0, 10));
+      perMember.set(key, m);
+    }
+    const regulars = [...perMember.values()]
+      .map((m) => ({ id: m.id, name: m.name, days: m.days.size }))
+      .sort((a, b) => b.days - a.days || a.name.localeCompare(b.name))
+      .slice(0, 5);
+    const peakHour = Object.entries(byHour).sort((a, b) => b[1] - a[1])[0];
+    const joined = students.filter((s) => String(s.created_at || "") >= day(start) && (s.role || "student") === "student");
+    return sendJson(res, 200, {
+      range,
+      from: day(start),
+      visits: cur.length,
+      prevVisits: prev.length,
+      members: people(cur),
+      prevMembers: people(prev),
+      avgMinutes: timed.length ? Math.round(timed.reduce((t, v) => t + (v.duration_minutes || 0), 0) / timed.length) : 0,
+      men,
+      women,
+      byWeekday,
+      peakHour: peakHour ? Number(peakHour[0]) : null,
+      regulars,
+      newMembers: joined.length,
+      newNames: joined.slice(0, 3).map((s) => s.name),
+    });
+  }
+
+  // One member, everything an admin needs: profile, stats, recent visits
+  const detailMatch = pathname.match(/^\/api\/students\/(\d+)\/details$/);
+  if (detailMatch && method === "GET") {
+    if (!(await requireAdmin(req))) return sendJson(res, 403, { error: "Admin access required" });
+    const member = await store.getStudent(Number(detailMatch[1]));
+    if (!member) return sendJson(res, 404, { error: "Member not found" });
+    const me = await getAuthContext(req);
+    const listed = me.settings.adminEmails.includes(String(member.email || "").toLowerCase());
+    const activity = await getStudentActivity(member);
+    const all = await store.visitsForStudent(member.id);
+    const { qr_token, google_sub, ...safe } = member;
+    return sendJson(res, 200, {
+      member: { ...safe, role: listed ? "admin" : member.role || "student", member_type: member.member_type || "student", locked: member.id === me.student?.id ? "self" : listed ? "listed" : "" },
+      stats: activity.stats,
+      days: activity.days,
+      visits: all.slice(0, 30),
+      lastVisit: all[0]?.entry_time || null,
+    });
+  }
+
+  const photoMatch = pathname.match(/^\/api\/students\/(\d+)\/photo$/);
+  if (photoMatch && method === "GET") {
+    if (!(await requireAdmin(req))) return sendJson(res, 403, { error: "Admin access required" });
+    const member = await store.getStudent(Number(photoMatch[1]));
+    const m = String(member?.photo || "").match(/^data:(image\/[a-z]+);base64,(.+)$/);
+    if (!m) return sendJson(res, 404, { error: "No photo" });
+    res.writeHead(200, { "Content-Type": m[1], "Cache-Control": "private, max-age=86400" });
+    res.end(Buffer.from(m[2], "base64"));
+    return;
   }
 
   const studentMatch = pathname.match(/^\/api\/students\/(\d+)$/);
@@ -934,6 +1363,8 @@ async function handleApi(req, res, url) {
           ? String(body.gender)
           : ""
         : student.gender || "";
+    const memberType =
+      body.member_type !== undefined ? (body.member_type === "staff" ? "staff" : "student") : student.member_type || "student";
     let role = student.role || "student";
     if (body.role !== undefined) {
       const nextRole = String(body.role).trim().toLowerCase();
@@ -943,6 +1374,13 @@ async function handleApi(req, res, url) {
       const me = await getAuthContext(req);
       if (me.student?.id === id && nextRole !== role) {
         return sendJson(res, 400, { error: "You can't change your own role. Ask another admin." });
+      }
+      const email = String(student.email || "").toLowerCase();
+      if (nextRole !== "admin" && me.settings.adminEmails.includes(email)) {
+        return sendJson(res, 400, { error: "This email is on the admin list. Remove it in Settings first." });
+      }
+      if (nextRole === "student" && !isAllowedCollegeEmail(email)) {
+        return sendJson(res, 400, { error: `Students need an @${ALLOWED_DOMAIN} email, so this account can't be one.` });
       }
       role = nextRole;
     }
@@ -954,6 +1392,7 @@ async function handleApi(req, res, url) {
       branch,
       gender,
       role,
+      member_type: memberType,
     });
 
     // If student was inside and just got banned, auto-close open visit
@@ -993,8 +1432,9 @@ async function handleApi(req, res, url) {
       upsert.run("gym_name", String(body.gymName).trim());
     }
     if (body.maxCapacity !== undefined) {
-      const cap = Math.max(1, Math.min(500, parseInt(body.maxCapacity, 10) || 40));
-      upsert.run("max_capacity", String(cap));
+      // Empty or 0: no limit, the gym just counts who comes in
+      const cap = Math.max(0, Math.min(1000, parseInt(body.maxCapacity, 10) || 0));
+      upsert.run("capacity_limit", String(cap));
     }
     if (body.firebaseApiKey !== undefined) {
       upsert.run("firebase_api_key", String(body.firebaseApiKey || "").trim());
@@ -1067,12 +1507,36 @@ function serveStatic(req, res, url) {
   fs.createReadStream(filePath).pipe(res);
 }
 
+// Google sign-in on the same screen (a redirect, not a pop-up) only works in
+// Chrome and Safari when Firebase's sign-in pages come from this site's own
+// address. So /__/auth/* is passed through to <project>.firebaseapp.com, and
+// the page is told to use this site as its authDomain (see /api/auth/me).
+async function proxyFirebaseAuth(req, res, url) {
+  const settings = await getSettingsMap();
+  const upstream = settings.firebaseAuthDomain;
+  if (!upstream || req.method !== "GET") {
+    res.writeHead(404, { "Content-Type": "text/plain" });
+    res.end("Not found");
+    return;
+  }
+  const r = await fetch(`https://${upstream}${url.pathname}${url.search}`, { redirect: "manual" });
+  const headers = {};
+  for (const h of ["content-type", "cache-control", "location", "content-security-policy", "x-frame-options"]) {
+    const v = r.headers.get(h);
+    if (v) headers[h] = v;
+  }
+  res.writeHead(r.status, headers);
+  res.end(Buffer.from(await r.arrayBuffer()));
+}
+
 // One handler for both: the local server below and Vercel's function (api/index.mjs)
 export async function handler(req, res) {
   try {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     if (url.pathname.startsWith("/api/")) {
       await handleApi(req, res, url);
+    } else if (url.pathname.startsWith("/__/auth/") || url.pathname.startsWith("/__/firebase/")) {
+      await proxyFirebaseAuth(req, res, url);
     } else {
       serveStatic(req, res, url);
     }

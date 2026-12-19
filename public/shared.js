@@ -38,6 +38,8 @@ const ICON_PATHS = {
   activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   ban: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3"/><path d="m16 7 3 3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -164,6 +166,186 @@ export function beep(type = "ok") {
   }
 }
 
+// ---- Notifications and sound (per device) ----
+// notify: show a phone notification when the app is in the background
+// sound:  play the app's chime with toasts and notifications
+const PREF_DEFAULTS = { notify: false, sound: true };
+export function getPref(key) {
+  try {
+    const v = localStorage.getItem(`pref.${key}`);
+    return v === null ? PREF_DEFAULTS[key] : v === "1";
+  } catch {
+    return PREF_DEFAULTS[key];
+  }
+}
+function setPref(key, on) {
+  try {
+    localStorage.setItem(`pref.${key}`, on ? "1" : "0");
+  } catch {
+    // private mode
+  }
+}
+
+// The app's own chime: two soft rising notes (a friendly "ding-ding"),
+// one low note for something that went wrong
+let audioCtx = null;
+export function chime(kind = "ok") {
+  if (!getPref("sound")) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const notes = kind === "error" ? [[330, 0, 0.22]] : kind === "ping" ? [[784, 0, 0.12], [988, 0.11, 0.12], [1319, 0.22, 0.22]] : [[880, 0, 0.12], [1175, 0.1, 0.2]];
+    const now = audioCtx.currentTime;
+    for (const [freq, at, len] of notes) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = kind === "error" ? "triangle" : "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0, now + at);
+      gain.gain.linearRampToValueAtTime(0.09, now + at + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + at + len);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(now + at);
+      osc.stop(now + at + len + 0.02);
+    }
+  } catch {
+    // sound blocked until the page is touched once
+  }
+}
+
+// ---- Push: reaches this phone even when the app is closed ----
+// Each device signs up with the server; /sw.js shows what arrives.
+export const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+export function pushState() {
+  if (!canPush) return "none";
+  if (Notification.permission === "denied") return "blocked";
+  try {
+    return Notification.permission === "granted" && getPref("notify") && localStorage.getItem("pushOn") === "1" ? "on" : "off";
+  } catch {
+    return "off";
+  }
+}
+const markPush = (on) => {
+  try {
+    if (on) localStorage.setItem("pushOn", "1");
+    else localStorage.removeItem("pushOn");
+  } catch {
+    // private mode
+  }
+};
+const workerReady = () =>
+  Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error("This browser isn't ready for notifications. Reload and try again.")), 8000))]);
+
+async function subscribeDevice() {
+  const reg = await workerReady();
+  const { key } = await api("/api/push");
+  const want = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  let sub = await reg.pushManager.getSubscription();
+  // Signed up with an older server key: start again
+  const has = sub?.options?.applicationServerKey && new Uint8Array(sub.options.applicationServerKey);
+  if (has && (has.length !== want.length || has.some((b, i) => b !== want[i]))) {
+    await sub.unsubscribe();
+    sub = null;
+  }
+  sub = sub || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want }));
+  await api("/api/push", { method: "POST", body: JSON.stringify(sub) });
+  markPush(true);
+}
+// Call from a tap: the browser asks for permission. Returns the new pushState()
+export async function turnOnPush() {
+  if (!canPush) return "none";
+  if ((await Notification.requestPermission()) !== "granted") return pushState();
+  setPref("notify", true);
+  await subscribeDevice();
+  return pushState();
+}
+export async function stopPush() {
+  markPush(false);
+  if (!canPush) return;
+  try {
+    const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    if (!sub) return;
+    await api("/api/push", { method: "DELETE", body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
+    await sub.unsubscribe();
+  } catch {
+    // nothing to stop
+  }
+}
+// The server pushed while the app is on screen: show it here instead
+navigator.serviceWorker?.addEventListener("message", (e) => {
+  if (e.data?.type !== "push") return;
+  const { title, body, tag } = e.data.msg || {};
+  if (title) notify({ title, body, tag, sound: "ping" });
+  emitLive("buddy");
+});
+
+const told = new Set(); // the same news can arrive by push and by live update
+// One call for "tell them": the app's toast and chime when they're looking,
+// a phone notification when the app is in the background (if they allowed it)
+export async function notify({ title, body = "", tone = "ok", tag = "gym", sound = "ok", pushed = false }) {
+  const away = document.visibilityState !== "visible";
+  if (pushed && away && pushState() === "on") return; // the push has it
+  if (/^(ping|friend|buddy)-/.test(tag)) {
+    if (told.has(tag)) return;
+    told.add(tag);
+  }
+  if (away && getPref("notify") && "Notification" in window && Notification.permission === "granted") {
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      const opts = { body, tag, icon: "/icon-192.png", badge: "/icon-192.png", renotify: true, silent: !getPref("sound") };
+      if (reg) await reg.showNotification(title, opts);
+      else new Notification(title, opts);
+      return;
+    } catch {
+      // fall through to the in-app one
+    }
+  }
+  chime(tone === "error" ? "error" : sound);
+  if (body) toast(body, tone, title);
+  else toast(title, tone);
+}
+
+// The settings block (Profile and Settings pages): two switches
+function addNotifySettings() {
+  document.querySelectorAll("[data-notify-settings]").forEach((spot) => {
+    if (spot.childElementCount) return;
+    spot.className = "notify-set";
+    const can = "Notification" in window;
+    const row = (key, title, sub) => `
+      <label class="ns-row">
+        <span class="ns-text"><strong>${title}</strong><span data-sub="${key}">${sub}</span></span>
+        <input type="checkbox" class="ns-switch" data-pref="${key}" ${getPref(key) && (key !== "notify" || (can && Notification.permission === "granted")) ? "checked" : ""} ${key === "notify" && !can ? "disabled" : ""} />
+      </label>`;
+    spot.innerHTML =
+      row("notify", "Notifications", can ? "Buddy pings and requests reach you even with the app closed" : "This browser can't show notifications") +
+      row("sound", "Sound", "A short chime with each notification") +
+      `<button type="button" class="ns-test">${icon("bell")}<span>Try it</span></button>`;
+    spot.addEventListener("change", async (e) => {
+      const box = e.target.closest("[data-pref]");
+      if (!box) return;
+      if (box.dataset.pref === "notify" && box.checked) {
+        const perm = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+        if (perm !== "granted") {
+          box.checked = false;
+          spot.querySelector('[data-sub="notify"]').textContent = "Blocked in your browser settings. Allow notifications for this site there, then turn this on.";
+          return;
+        }
+      }
+      setPref(box.dataset.pref, box.checked);
+      if (box.dataset.pref === "notify") {
+        // 401: an admin or guard with no pass of their own has no buddies to hear from
+        if (!box.checked) stopPush();
+        else if (canPush) subscribeDevice().catch((err) => err.status === 401 || toast(err.message, "error"));
+      }
+      if (box.dataset.pref === "sound" && box.checked) chime("ok");
+    });
+    spot.querySelector(".ns-test").addEventListener("click", () => {
+      chime("ping");
+      toast("This is how a notification looks and sounds");
+    });
+  });
+}
+
 // Each role gets its own set of screens. `mobile: false` keeps an item
 // in the desktop sidebar only, so the phone tab bar stays at 5 or fewer.
 const NAV_BY_ROLE = {
@@ -213,6 +395,119 @@ try {
   // private mode
 }
 
+// ---- Who may come when ----
+// Men: the men's hours. Women: their own hours and the men's, joined up where they touch.
+const toMin = (t) => {
+  const m = String(t).match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+  return m ? (Number(m[1]) % 12) * 60 + Number(m[2]) + (m[3].toUpperCase() === "PM" ? 720 : 0) : null;
+};
+export function slotsFor(timing, gender) {
+  if (!timing) return [];
+  if (gender !== "Female") return timing.maleSlots || [];
+  const list = [...(timing.femaleSlots || []), ...(timing.maleSlots || [])]
+    .map((x) => String(x).split(/\s*[–-]\s*/))
+    .filter(([a, b]) => toMin(a) != null && toMin(b) != null)
+    .sort((x, y) => toMin(x[0]) - toMin(y[0]));
+  const out = [];
+  for (const [a, b] of list) {
+    const last = out[out.length - 1];
+    if (last && toMin(a) <= toMin(last[1])) {
+      if (toMin(b) > toMin(last[1])) last[1] = b;
+    } else out.push([a, b]);
+  }
+  return out.map(([a, b]) => `${a} – ${b}`);
+}
+
+// Page-to-page crossfades: if a quick second tap cuts one short, the browser
+// reports it as an error. Nothing is wrong, so it is caught quietly.
+for (const evt of ["pageswap", "pagereveal"]) {
+  window.addEventListener(evt, (e) => {
+    const vt = e.viewTransition;
+    if (!vt) return;
+    for (const p of [vt.ready, vt.finished, vt.updateCallbackDone]) p?.catch?.(() => {});
+  });
+}
+
+// ---- Auto / Light / Dark ----
+const darkPhone = window.matchMedia("(prefers-color-scheme: dark)");
+function savedTheme() {
+  try {
+    return localStorage.getItem("theme") || "auto";
+  } catch {
+    return "auto";
+  }
+}
+function applyTheme() {
+  const t = savedTheme();
+  const dark = t === "dark" || (t === "auto" && darkPhone.matches);
+  if (dark) document.documentElement.dataset.theme = "dark";
+  else delete document.documentElement.dataset.theme;
+  const bar = document.querySelector("meta[name=theme-color]");
+  const landing = document.body.classList.contains("is-landing");
+  if (bar) bar.content = dark ? (landing ? "#34440d" : "#131110") : landing ? "#cbf266" : "#ffffff";
+  document.querySelectorAll("[data-theme-choice]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeChoice === t));
+  document.querySelectorAll(".tp-seg").forEach((seg) => seg.style.setProperty("--i", THEMES.indexOf(t)));
+}
+darkPhone.addEventListener("change", applyTheme);
+new MutationObserver(applyTheme).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+
+const THEMES = ["auto", "light", "dark"];
+const THEME_LABEL = { auto: "Auto", light: "Light", dark: "Dark" };
+const THEME_ICON = {
+  auto: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/></svg>`,
+  light: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>`,
+  dark: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`,
+};
+function pickTheme(t) {
+  try {
+    localStorage.setItem("theme", t);
+  } catch {
+    // private mode: lasts until the page closes
+  }
+  applyTheme();
+}
+function bindThemeClicks(el) {
+  el.addEventListener("click", (e) => {
+    e.stopPropagation(); // keep the menu open so the change can be seen
+    const b = e.target.closest("[data-theme-choice]");
+    if (b) pickTheme(b.dataset.themeChoice);
+  });
+}
+// The small switch in the account menu
+function addThemePick() {
+  const menu = document.getElementById("accountMenu");
+  if (!menu || menu.querySelector(".theme-pick")) return;
+  const box = document.createElement("div");
+  box.className = "theme-pick";
+  box.innerHTML = `<span class="tp-label" id="tpLabel">Appearance</span>
+    <div class="tp-seg" role="group" aria-labelledby="tpLabel">${THEMES.map(
+      (t) => `<button type="button" data-theme-choice="${t}" aria-pressed="false">${THEME_ICON[t]}<span>${THEME_LABEL[t]}</span></button>`
+    ).join("")}</div>`;
+  bindThemeClicks(box);
+  menu.insertBefore(box, document.getElementById("logoutBtn"));
+}
+// Big preview cards, for any page that has a [data-theme-cards] spot (Settings)
+function addThemeCards() {
+  document.querySelectorAll("[data-theme-cards]").forEach((spot) => {
+    if (spot.childElementCount) return;
+    spot.className = "theme-cards";
+    spot.setAttribute("role", "group");
+    spot.setAttribute("aria-label", "Appearance");
+    spot.innerHTML = THEMES.map(
+      (t) => `<button type="button" class="tc tc-${t}" data-theme-choice="${t}" aria-pressed="false">
+        <span class="tc-shot" aria-hidden="true"><span class="tc-win"><i class="tc-bar"></i><i class="tc-hero"></i><i class="tc-row"></i><i class="tc-row short"></i></span></span>
+        <span class="tc-name">${THEME_ICON[t]}${THEME_LABEL[t]}<span class="tc-tick" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></span>
+        <span class="tc-note">${t === "auto" ? "Matches your device" : t === "light" ? "Bright, for daytime" : "Easy on the eyes at night"}</span>
+      </button>`
+    ).join("");
+    bindThemeClicks(spot);
+  });
+}
+addThemePick();
+addThemeCards();
+addNotifySettings();
+applyTheme();
+
 // Seven toggles, Monday first. `picked` is a Set of 1..7 and is changed in place.
 export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 export function dayPicker(root, picked, onChange) {
@@ -241,10 +536,18 @@ export const daysToSet = (text) => new Set(String(text || "").split(",").filter(
 
 // Flat colours for initials, picked from the name so a person keeps theirs
 const HUES = ["#cbf266", "#9aaaff", "#ffc3e6", "#ffcfa3", "#9df5b4", "#ffe08a"];
-export function face(name) {
+export function face(name, photo = "") {
   let n = 0;
   for (const ch of String(name)) n = (n * 31 + ch.codePointAt(0)) >>> 0;
+  if (photo) return `<span class="who-face has-photo" aria-hidden="true"><img src="${escapeHtml(photo)}" alt="" loading="lazy" /></span>`;
   return `<span class="who-face" style="background:${HUES[n % HUES.length]}" aria-hidden="true">${escapeHtml(initials(name))}</span>`;
+}
+// The round picture in the header: their photo, or their initials
+export function setAvatar(el, name, photo) {
+  if (!el) return;
+  el.classList.toggle("has-photo", Boolean(photo));
+  if (photo) el.innerHTML = `<img src="${escapeHtml(photo)}" alt="" />`;
+  else el.textContent = initials(name);
 }
 export const fmtSpan = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min || 0}m`);
 
@@ -275,14 +578,30 @@ function renderNavForRole(activeKey, authData) {
   if ($("mobileNav")) $("mobileNav").innerHTML = mobileHtml;
 }
 
+// Android phone, in the browser (not the app): a menu item to get the app
+function addApkMenuItem() {
+  const menu = document.getElementById("accountMenu");
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || document.referrer.startsWith("android-app://");
+  if (!menu || standalone || !/android/i.test(navigator.userAgent) || menu.querySelector(".apk-item")) return;
+  const a = document.createElement("a");
+  a.href = "/app/iiitnr-gym.apk";
+  a.download = "IIITNR-Gym.apk";
+  a.className = "apk-item";
+  a.setAttribute("role", "menuitem");
+  a.innerHTML = `${icon("download")}<span>Get the Android app</span>`;
+  menu.insertBefore(a, menu.querySelector(".theme-pick") || document.getElementById("logoutBtn"));
+}
+
 function fillAccountMenu(authData) {
+  addApkMenuItem();
   const wrap = document.getElementById("authUserPill");
   if (!wrap || !authData?.user) return;
   const name = authData.student?.name || authData.user.name || authData.user.email;
   const ini = initials(name);
   if (roleOf(authData) === "gatekeeper") wrap.querySelectorAll(".account-menu a").forEach((a) => a.remove());
-  if ($("accountAvatar")) $("accountAvatar").textContent = ini;
-  if ($("accountAvatarLg")) $("accountAvatarLg").textContent = ini;
+  const photo = authData.student?.photo || "";
+  setAvatar($("accountAvatar"), name, photo);
+  setAvatar($("accountAvatarLg"), name, photo);
   if ($("accountName")) $("accountName").textContent = name;
   if ($("authUserEmail")) $("authUserEmail").textContent = authData.user.email;
   wrap.classList.remove("hidden");
@@ -302,12 +621,25 @@ document.addEventListener("click", (e) => {
     btn?.setAttribute("aria-expanded", "false");
   }
 });
-// Pages without their own sign-out handling (home and profile have one)
-document.addEventListener("click", async (e) => {
-  const btn = e.target.closest?.("#logoutBtn");
-  if (!btn || ["home", "profile"].includes(document.body.dataset.page)) return;
+// Sign out for real: end the app's session AND remember that they chose to,
+// so Home doesn't quietly sign them back in with the Google session still in
+// the browser. Signing in again (Continue with Google) clears the mark.
+export async function signOut() {
+  try {
+    localStorage.setItem("signedOut", "1");
+  } catch {
+    // private mode
+  }
+  await stopPush();
   await api("/api/auth/logout", { method: "POST" }).catch(() => {});
   window.location.href = "/";
+}
+// Any Sign out button, on any page: the menu's, and the ones on Profile and Settings
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest?.("#logoutBtn, [data-signout]");
+  if (!btn || document.body.dataset.page === "home") return;
+  e.preventDefault();
+  signOut();
 });
 
 document.addEventListener("keydown", (e) => {
@@ -353,6 +685,71 @@ function setupHeaderCollapse() {
   update();
 }
 
+// An admin just changed what this person may do: move them to the right screen
+// instead of leaving them on one that no longer works for them.
+let knownRole = null;
+function roleChanged(role) {
+  if (!role || document.documentElement.classList.contains("is-offline")) return false;
+  if (knownRole === null || knownRole === role || knownRole === "guest" || role === "guest") {
+    knownRole = role;
+    return false;
+  }
+  knownRole = role;
+  window.location.replace(role === "admin" ? "/admin" : role === "gatekeeper" ? "/gate" : "/");
+  return true;
+}
+
+// ---- The admin's notice for everyone ----
+// Shown in #noticeSlot (Home, Scan) until closed; a new one comes back.
+function noticeSeen(id) {
+  try {
+    return localStorage.getItem("noticeSeen") === id;
+  } catch {
+    return false;
+  }
+}
+function renderNotice(a) {
+  const slot = document.getElementById("noticeSlot");
+  if (!slot) return;
+  if (!a || noticeSeen(a.id)) {
+    slot.innerHTML = "";
+    return;
+  }
+  if (slot.dataset.id === a.id && slot.childElementCount) return;
+  slot.dataset.id = a.id;
+  const when = new Date(String(a.at).replace(" ", "T"));
+  const ago = Math.round((Date.now() - when) / 60000);
+  const said = ago < 1 ? "just now" : ago < 60 ? `${ago} min ago` : ago < 1440 ? `${Math.round(ago / 60)} h ago` : `${Math.round(ago / 1440)} d ago`;
+  slot.innerHTML = `<section class="notice" role="status">
+      <span class="notice-ic">${icon("bell")}</span>
+      <div><strong>Notice from the gym</strong><p>${escapeHtml(a.text)}</p><small>${said}</small></div>
+      <button type="button" class="notice-x" aria-label="Close notice">${icon("x")}</button>
+    </section>`;
+  slot.querySelector(".notice-x").addEventListener("click", () => {
+    try {
+      localStorage.setItem("noticeSeen", a.id);
+    } catch {
+      // private mode: it comes back next time
+    }
+    slot.innerHTML = "";
+  });
+}
+
+// Pages can listen for what just changed ("ping", "friends", "entry"...)
+const liveListeners = new Set();
+export function onLive(fn) {
+  liveListeners.add(fn);
+}
+function emitLive(reason) {
+  for (const fn of liveListeners) {
+    try {
+      fn(reason);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+}
+
 export function initShell(activeKey, onStatusUpdate, onAuthReady) {
   // Inject iOS-style Mobile Top App Bar dynamically on all pages
   const mainArea = document.querySelector(".main-area");
@@ -366,7 +763,7 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
         <strong id="mobileGymName">IIIT-NR Gym</strong>
       </div>
       <div class="mobile-status-group">
-        <span class="occ-chip"><span class="pulse-dot"></span><span class="tabular" id="mobileInsidePill">0/40</span></span>
+        <span class="occ-chip"><span class="pulse-dot"></span><span class="tabular" id="mobileInsidePill">0 in</span></span>
       </div>
     `;
     mainArea.prepend(topBar);
@@ -385,6 +782,8 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
       renderNavForRole(activeKey, authData);
       if (roleOf(authData) === "gatekeeper" && LOOK_PAGES.has(activeKey)) return window.location.replace("/gate");
       fillAccountMenu(authData);
+      // Notifications are on here: keep this device signed up, for whoever is signed in now
+      if (authData?.student && canPush && Notification.permission === "granted" && getPref("notify")) subscribeDevice().catch(() => {});
       if (LOOK_PAGES.has(activeKey)) applyLook(authData?.student?.gender);
       if (onAuthReady) onAuthReady(authData);
     } catch (err) {
@@ -395,19 +794,34 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
   async function refresh() {
     try {
       const snap = await api("/api/status");
+      if (roleChanged(snap.role)) return;
+      renderNotice(snap.announcement);
+      // A new notice was just posted: tell them, the app's way
+      if (noticeJustPosted && snap.announcement && snap.role !== "admin") {
+        notify({ title: "Notice from the gym", body: snap.announcement.text, tag: `notice-${snap.announcement.id}`, sound: "ping" });
+      }
+      noticeJustPosted = false;
       if (snap.live) liveMode = snap.live;
       if ($("sidebarGymName")) $("sidebarGymName").textContent = snap.gymName;
       if ($("mobileGymName")) $("mobileGymName").textContent = snap.gymName;
-      if ($("sidebarInside")) $("sidebarInside").textContent = snap.insideCount;
-      if ($("sidebarCap")) $("sidebarCap").textContent = `/ ${snap.maxCapacity}`;
+      const crowd = crowdOf(snap);
+      if ($("sidebarInside")) $("sidebarInside").textContent = crowd.n;
+      if ($("sidebarCap")) $("sidebarCap").textContent = crowd.cap ? `/ ${crowd.cap}` : crowd.n ? crowd.split : "inside";
       if ($("mobileInsidePill")) {
-        $("mobileInsidePill").textContent = `${snap.insideCount}/${snap.maxCapacity}`;
+        $("mobileInsidePill").textContent = crowd.cap ? `${crowd.n}/${crowd.cap}` : `${crowd.n} in`;
+        $("mobileInsidePill").title = crowd.split;
       }
       if ($("sidebarBar")) {
-        const pct = Math.min(100, Math.round((snap.insideCount / snap.maxCapacity) * 100));
-        $("sidebarBar").style.width = `${pct}%`;
-        $("sidebarBar").style.background =
-          snap.insideCount >= snap.maxCapacity ? "#ff8e78" : pct >= 75 ? "#ffc864" : "";
+        // With a limit: how full. Without: the men / women split of who is in.
+        const bar = $("sidebarBar");
+        if (crowd.cap) {
+          bar.style.width = `${crowd.pct}%`;
+          bar.style.background = crowd.full ? "#ff8e78" : crowd.pct >= 75 ? "#ffc864" : "";
+        } else {
+          const m = crowd.n ? Math.round((crowd.men / crowd.n) * 100) : 0;
+          bar.style.width = crowd.n ? "100%" : "0%";
+          bar.style.background = `linear-gradient(90deg, #9aaaff 0 ${m}%, #ff9fd2 ${m}% 100%)`;
+        }
       }
       if (snap.timing) {
         const widgetTop = document.querySelector(".occupancy-widget-top");
@@ -425,11 +839,22 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
   }
 
   let liveMode = null;
+  let noticeJustPosted = false;
+  onLive((reason) => {
+    if (reason === "announcement") noticeJustPosted = true;
+  });
 
   // Local server: Server-Sent Events
   function connectEvents() {
     const es = new EventSource("/api/events");
-    es.onmessage = () => refresh();
+    es.onmessage = (e) => {
+      refresh();
+      try {
+        emitLive(JSON.parse(e.data).reason);
+      } catch {
+        // not one of ours
+      }
+    };
     es.onerror = () => {
       es.close();
       setTimeout(connectEvents, 3000);
@@ -449,8 +874,9 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
       let timer = null;
       fsMod.onSnapshot(
         fsMod.doc(fsdb, "meta", "live"),
-        () => {
+        (doc) => {
           if (first) { first = false; return; }
+          emitLive(doc.data()?.reason);
           clearTimeout(timer);
           timer = setTimeout(refresh, 250); // a burst of scans becomes one reload
         },
@@ -467,8 +893,13 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
     if (pollTimer) return;
     pollTimer = setInterval(() => {
       if (document.visibilityState === "visible") refresh();
+      emitLive("poll"); // pings are checked even with no live connection
     }, 30000);
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refresh();
+  });
 
   loadRoleNav();
   refresh().then(() => {
@@ -530,8 +961,8 @@ export function showDialog({
                <p class="dlg-error" role="alert"></p>`
             : ""
         }
-        <div class="dlg-actions">
-          <button type="button" class="btn btn-ghost dlg-cancel">${escapeHtml(cancelText)}</button>
+        <div class="dlg-actions ${cancelText ? "" : "one"}">
+          ${cancelText ? `<button type="button" class="btn btn-ghost dlg-cancel">${escapeHtml(cancelText)}</button>` : ""}
           <button type="button" class="btn ${tone === "danger" ? "btn-danger-solid" : "btn-primary"} dlg-ok">${escapeHtml(confirmText)}</button>
         </div>
       </div>`;
@@ -580,7 +1011,7 @@ export function showDialog({
     };
     document.addEventListener("keydown", onKey, true);
     wrap.querySelector(".dlg-backdrop").addEventListener("click", () => close(null));
-    wrap.querySelector(".dlg-cancel").addEventListener("click", () => close(null));
+    wrap.querySelector(".dlg-cancel")?.addEventListener("click", () => close(null));
     wrap.querySelector(".dlg-ok").addEventListener("click", ok);
     wrap.querySelectorAll(".dlg-chip").forEach((chip) =>
       chip.addEventListener("click", () => {
@@ -594,20 +1025,56 @@ export function showDialog({
 }
 
 let toastTimer = null;
-export function toast(message, tone = "ok") {
+// How busy the gym is. With no limit set (the default) it just counts who is
+// in, split into men and women; with a limit it also knows how full it is.
+export function crowdOf(snap = {}) {
+  const n = snap.insideCount || 0;
+  const men = snap.insideMale || 0;
+  const women = snap.insideFemale || 0;
+  const staff = snap.insideStaff || 0;
+  const cap = snap.maxCapacity > 0 ? snap.maxCapacity : 0;
+  const full = cap > 0 && n >= cap;
+  const pct = cap ? Math.min(100, Math.round((n / cap) * 100)) : 0;
+  const busy = cap ? pct >= 75 : n >= 25;
+  const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const split = n ? [plural(men, "man", "men"), plural(women, "woman", "women")].join(" · ") : "Nobody inside yet";
+  return { n, men, women, staff, cap, full, pct, busy, split, free: cap ? Math.max(0, cap - n) : null };
+}
+
+export function toast(message, tone = "ok", title = "") {
+  const error = tone === "error";
   let el = document.getElementById("appToast");
   if (!el) {
     el = document.createElement("div");
     el.id = "appToast";
-    el.className = "toast";
-    el.setAttribute("role", "status");
+    el.addEventListener("click", (e) => {
+      if (e.target.closest(".tst-x")) hideToast();
+    });
+    // Reading it? Don't take it away
+    el.addEventListener("pointerenter", () => el.classList.add("paused"));
+    el.addEventListener("pointerleave", () => el.classList.remove("paused"));
+    el.addEventListener("animationend", (e) => {
+      if (e.animationName === "tst-time") hideToast();
+    });
     document.body.appendChild(el);
   }
-  el.className = `toast ${tone}`;
-  el.innerHTML = `${icon(tone === "error" ? "ban" : "check")}<span>${escapeHtml(message)}</span>`;
-  requestAnimationFrame(() => el.classList.add("show"));
+  el.setAttribute("role", error ? "alert" : "status");
+  el.className = `toast ${error ? "error" : "ok"}`;
+  el.style.setProperty("--life", `${error ? 5200 : 3200}ms`);
+  el.innerHTML = `<span class="tst-badge">${icon(error ? "ban" : "check")}</span>
+    <span class="tst-text"><strong>${escapeHtml(title || (error ? "Couldn't do that" : "Done"))}</strong><span>${escapeHtml(message)}</span></span>
+    <button type="button" class="tst-x" aria-label="Dismiss">${icon("x")}</button>
+    <i class="tst-time" aria-hidden="true"></i>`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+  void el.offsetWidth; // restart the entrance when one toast replaces another
+  el.classList.add("show");
+}
+function hideToast() {
+  const el = document.getElementById("appToast");
+  if (!el) return;
+  el.classList.remove("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("paused"), 300);
 }
 
 let openMenuEl = null;
