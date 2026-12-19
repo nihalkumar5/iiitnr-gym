@@ -104,22 +104,24 @@ const VALID_ROLES = new Set(["student", "gatekeeper", "admin"]);
 const RESCAN_MINUTES = 2;
 // What a friend can send. Fixed lines keep pings friendly and spam-free.
 const PING_MESSAGES = ["Gym chalein?", "I'm at the gym. Come!", "Leg day today?", "Skipping today? Not allowed.", "On my way!", "Not today"];
-const PING_EVERY = 10; // minutes between two pings to the same friend
+// Minutes a ping lasts. Until then the sender waits and the message shows; after
+// it both sides are back to normal.
+const PING_LASTS = 15;
 const firstName = (name) => String(name || "").trim().split(/\s+/)[0];
 
 // Minutes until `mine` (my last ping to them) allows another. Answering is always allowed.
 function pingWait(mine, theirs, now) {
   if (!mine || (theirs && theirs.at >= mine.at)) return 0;
-  return Math.max(0, PING_EVERY - diffMinutes(mine.at, now));
+  return Math.max(0, PING_LASTS - diffMinutes(mine.at, now));
 }
 
-// What the buddy list shows: their last ping to me (today's, not last week's),
+// What the buddy list shows: their last ping to me while it lasts,
 // whether I've answered it, and how long until I can ping them again
 function pingState(mine, theirs, now) {
   const ago = theirs ? diffMinutes(theirs.at, now) : Infinity;
   return {
     wait: pingWait(mine, theirs, now),
-    ping: ago < 12 * 60 ? { message: theirs.message, ago, answered: Boolean(mine && mine.at > theirs.at) } : null,
+    ping: ago < PING_LASTS ? { message: theirs.message, ago, answered: Boolean(mine && mine.at > theirs.at) } : null,
   };
 }
 

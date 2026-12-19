@@ -6684,7 +6684,9 @@ html.booted main.container > .home > :nth-child(4) { --d: 0.08s; }
 html.booted main.container > .home > :nth-child(5) { --d: 0.13s; }
 html.booted main.container > .home > :nth-child(6) { --d: 0.18s; }
 html.booted main.container > .home > :nth-child(n + 7) { --d: 0.23s; }
-body:not([data-page="home"]) main.container { animation: fade-in 0.35s ease-out both; }
+/* no "both": a finished fade that keeps filling makes a layer of its own, and the
+   full-screen scanner and results would be stuck under the header and tab bar */
+body:not([data-page="home"]) main.container { animation: fade-in 0.35s ease-out backwards; }
 @keyframes fade-in { from { opacity: 0; } }
 
 /* ============ Desktop, refined ============
@@ -6899,6 +6901,10 @@ html:is(.booting, .booted) #splash { display: block; }
 html:not(.sp-go) #splash > * { visibility: hidden; }
 #splash span, #splash img { position: absolute; display: block; }
 
+/* the college seal, stamped across the bottom corner: big, tilted, running off the edge */
+.sp-mark { --s: min(84vw, 40vh); right: calc(var(--s) * -0.25); bottom: calc(var(--s) * -0.2); width: var(--s); height: var(--s); rotate: -8deg; background: currentColor; opacity: 0.17; -webkit-mask: url("/iiitnr-mark.webp") center / contain no-repeat; mask: url("/iiitnr-mark.webp") center / contain no-repeat; animation: sp-mark 0.42s 0.95s cubic-bezier(0.3, 0, 0.2, 1) both; }
+html[data-theme="dark"] .sp-mark { opacity: 0.14; }
+@media (min-width: 900px) { .sp-mark { --s: 66vh; } }
 /* the light: a soft cone from above, and the pool it makes on the floor */
 .sp-beam { left: 50%; top: -12vh; width: calc(var(--r) * 2.3); height: calc(var(--sp-y) + var(--r) * 0.5 + 12vh); margin-left: calc(var(--r) * -1.15); filter: blur(26px); transform-origin: 50% 0; animation: sp-beam 1.2s 0.28s var(--sp-out) both; }
 /* the shape is cut inside, so the blur outside it softens the edges */
@@ -6928,6 +6934,7 @@ html.booted .sp-crew { animation: sp-leave 0.8s var(--sp-iris) both; }
 html.booted .sp-name { animation: sp-name-out 0.35s ease-in both; }
 html.booted:not(.splash-gone) .app-shell { position: relative; z-index: 1001; min-height: 100vh; background: var(--fl-page); animation: sp-iris 0.85s var(--sp-iris) both; }
 
+@keyframes sp-mark { from { opacity: 0; transform: scale(1.22); } }
 @keyframes sp-beam { from { opacity: 0; transform: scaleX(0.12); } }
 @keyframes sp-pool { from { opacity: 0; transform: scale(0.25, 0.5); } }
 @keyframes sp-dolly { from { transform: scale(0.9); } }
@@ -6943,7 +6950,7 @@ html.booted:not(.splash-gone) .app-shell { position: relative; z-index: 1001; mi
 @keyframes sp-iris { from { clip-path: circle(0 at 50vw var(--sp-y)); } to { clip-path: circle(66vmax at 50vw var(--sp-y)); } }
 
 /* Reloads and the pass shortcut: the light is already on, no waiting */
-.sp-quick #splash :is(.sp-beam, .sp-pool, .sp-crew, .sp-disk, .sp-sip, .sp-lit, .sp-name i) { animation: none; }
+.sp-quick #splash :is(.sp-mark, .sp-beam, .sp-pool, .sp-crew, .sp-disk, .sp-sip, .sp-lit, .sp-name i) { animation: none; }
 .sp-quick .sp-floor { animation: none; opacity: var(--mirror); }
 html.sp-quick.booted:not(.splash-gone) .app-shell { animation-duration: 0.6s; }
 @media (prefers-reduced-motion: reduce) { #splash *, html.booted .app-shell { animation: none !important; } }
@@ -7100,3 +7107,6 @@ html[data-theme="dark"] .side-switch a[aria-current="true"]:not([href^="/?"]) { 
 @keyframes rep-breathe { 0%, 100% { transform: none; } 50% { transform: scale(1.035, 0.955); } }
 @keyframes rep-say { 0% { opacity: 0; transform: scale(0.6); } 8%, 86% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .dsh-body, .dsh-body .mascot { animation: none; transition: none; } }
+
+/* Scanner: a camera problem has to be seen */
+.gt-idle #scannerOverlayMsg.is-problem { max-width: 32ch; padding: 11px 15px; border-radius: 16px; background: #fff; color: #a3271c; font-weight: 700; }

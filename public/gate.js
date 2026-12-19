@@ -3,6 +3,8 @@ import { mascot } from "/mascot.js?v=23";
 
 const cam = {
   stream: null,
+  starting: false,
+  wanted: false, // the guard has it open: bring it back after a phone call or another app
   facing: "environment",
   timer: null,
   lastCode: "",
@@ -339,43 +341,57 @@ async function autoStartCamera() {
   try {
     const p = await navigator.permissions.query({ name: "camera" });
     if (p.state === "granted") startCamera();
+    // Allowed later, in the browser's settings: open without another tap
+    p.onchange = () => p.state === "granted" && !cam.stream && startCamera();
   } catch {
     // Not supported everywhere: the Start camera button still works
   }
 }
 
+function cameraSays(msg, problem = false) {
+  $("cameraStatus").textContent = msg;
+  if (!$("scannerOverlayMsg")) return;
+  $("scannerOverlayMsg").textContent = msg;
+  $("scannerOverlayMsg").classList.toggle("is-problem", problem);
+}
+
+const CAMERA_PROBLEMS = {
+  NotAllowedError: "The camera is blocked. Tap the icon beside the web address, open Permissions, and allow Camera.",
+  NotFoundError: "No camera found. Use Photo, or type the roll number.",
+  NotReadableError: "Another app is using the camera. Close it, then tap the frame again.",
+  AbortError: "The camera stopped. Tap the frame to try again.",
+  TimeoutError: "The camera didn't start. Tap the frame to try again.",
+};
+CAMERA_PROBLEMS.SecurityError = CAMERA_PROBLEMS.NotAllowedError;
+
+async function openStream() {
+  try {
+    return await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: cam.facing } }, audio: false });
+  } catch (err) {
+    // "No" means no: don't ask a second time. Anything else, take any camera there is.
+    if (["NotAllowedError", "SecurityError"].includes(err?.name)) throw err;
+    return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+  }
+}
+
 async function startCamera() {
+  if (cam.starting) return; // a tap while it's already opening
   if (!navigator.mediaDevices?.getUserMedia) {
-    const msg = "The camera needs HTTPS or localhost. Use the photo button instead.";
-    $("cameraStatus").textContent = msg;
-    if ($("scannerOverlayMsg")) $("scannerOverlayMsg").textContent = msg;
+    cameraSays("This browser can't open the camera here. Use Photo, or type the roll number.", true);
     return;
   }
-
+  cam.starting = true;
+  let stream = null;
   try {
     stopCamera();
-    $("cameraStatus").textContent = "Asking for camera access…";
-    let stream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: cam.facing } },
-        audio: false,
-      });
-    } catch {
-      // Fallback for desktop webcams without rear facingMode support
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: false,
-      });
-    }
-
+    cam.wanted = true;
+    cameraSays("Opening the camera…");
+    stream = await openStream();
     cam.stream = stream;
-    const video = $("qrVideo");
-    video.setAttribute("playsinline", "true");
-    video.muted = true;
-    video.srcObject = stream;
-    await video.play();
+    stream.getVideoTracks()[0]?.addEventListener("ended", () => cam.stream === stream && resumeCamera());
 
+    // On screen first: Safari never starts a video that is hidden
+    const video = $("qrVideo");
     video.classList.remove("hidden");
     $("scannerOverlay").classList.add("hidden");
     $("scanLaser").classList.remove("hidden");
@@ -383,22 +399,37 @@ async function startCamera() {
     $("scanStage").classList.add("live");
     document.documentElement.classList.add("ob-lock"); // full screen: the page behind stays put
     $("toggleCameraBtn").innerHTML = `<span>Stop</span>`;
+    video.setAttribute("playsinline", "true");
+    video.muted = true;
+    video.srcObject = stream;
+    await Promise.race([
+      video.play(),
+      new Promise((_, no) => setTimeout(() => no(Object.assign(new Error("slow camera"), { name: "TimeoutError" })), 8000)),
+    ]);
     $("cameraStatus").textContent = "Scanning…";
-
     scanLoop();
   } catch (err) {
-    const msg =
-      err?.name === "NotAllowedError"
-        ? "Camera access was blocked. Allow it in your browser settings, or use the photo button."
-        : err?.name === "NotFoundError"
-        ? "No camera found. Use the photo button or enter the roll number."
-        : `Camera error: ${err?.message || err}`;
-    $("cameraStatus").textContent = msg;
-    if ($("scannerOverlayMsg")) $("scannerOverlayMsg").textContent = msg;
+    console.error("Camera:", err?.name, err?.message);
+    stream?.getTracks().forEach((t) => t.stop());
+    stopCamera();
+    cameraSays(CAMERA_PROBLEMS[err?.name] || `The camera didn't open (${err?.message || err}). Use Photo, or type the roll number.`, true);
+  } finally {
+    cam.starting = false;
   }
 }
 
+// A call, the lock screen or another app takes the camera away: when the guard
+// is back, so is the scanner
+function resumeCamera() {
+  if (!cam.wanted || cam.starting || document.hidden) return;
+  const track = cam.stream?.getVideoTracks()[0];
+  if (track?.readyState === "live" && !track.muted) return void $("qrVideo").play().catch(() => {});
+  startCamera();
+}
+document.addEventListener("visibilitychange", () => !document.hidden && setTimeout(resumeCamera, 300));
+
 function stopCamera() {
+  cam.wanted = false;
   if (cam.timer) {
     cancelAnimationFrame(cam.timer);
     cam.timer = null;
@@ -407,6 +438,7 @@ function stopCamera() {
     cam.stream.getTracks().forEach((t) => t.stop());
     cam.stream = null;
   }
+  $("qrVideo").srcObject = null;
   $("qrVideo").classList.add("hidden");
   $("scannerOverlay").classList.remove("hidden");
   $("scanLaser").classList.add("hidden");
@@ -414,6 +446,7 @@ function stopCamera() {
   $("scanStage").classList.remove("live");
   document.documentElement.classList.remove("ob-lock");
   $("toggleCameraBtn").innerHTML = `${icon("camera")}<span>Start camera</span>`;
+  cameraSays("Hold their phone in the frame. In or out, it knows.");
   $("cameraStatus").textContent = "Camera off";
 }
 
