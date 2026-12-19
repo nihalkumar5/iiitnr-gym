@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.iiitnr.gym",
+      "sha256_cert_fingerprints": [
+        "A2:32:D5:B4:F6:49:2A:B5:F2:65:78:0A:58:6A:71:59:E0:4F:AB:C7:5C:F9:80:5D:B7:50:70:FA:FC:BB:F7:2E"
+      ]
+    }
+  }
+]

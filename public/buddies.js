@@ -4,7 +4,7 @@ import { mascot } from "/mascot.js?v=23";
 
 const MESSAGES = ["Gym chalein?", "I'm at the gym. Come!", "Leg day today?", "Skipping today? Not allowed."];
 const REPLIES = ["On my way!", "Not today"];
-const REPLY_FOR = 120; // minutes a ping still asks for an answer
+const PING_LASTS = 15; // minutes, same as the server: then both sides are back to normal
 const first = (name) => String(name).trim().split(/\s+/)[0];
 const friend = (id) => friends.find((f) => Number(f.id) === Number(id));
 let started = false;
@@ -49,9 +49,9 @@ async function load() {
   loadedAt = Date.now();
   tellNews();
   render();
-  // A "Pinged" button wakes up again when its wait is over
+  // "Pinged" and a ping's message both go by themselves when their time is up
   clearTimeout(waitTimer);
-  const waits = friends.map((f) => f.wait || 0).filter(Boolean);
+  const waits = friends.flatMap((f) => [f.wait || 0, f.ping ? Math.max(1, PING_LASTS - f.ping.ago) : 0]).filter(Boolean);
   if (waits.length) waitTimer = setTimeout(load, Math.min(...waits) * 60000 + 2000);
 }
 
@@ -84,7 +84,7 @@ function row(f) {
           ? `<button type="button" class="bd-sent" disabled title="You can ping again in ${f.wait} min">${icon("check")}<span>Pinged</span></button>`
           : `<button type="button" class="bd-ping" data-ping="${Number(f.id)}" aria-label="Ping ${name}">${icon("bell")}<span>Ping</span></button>`}
          <button type="button" class="bd-more" data-more="${link}" data-name="${name}" aria-label="More for ${name}">${icon("dots")}</button>`;
-  const asks = f.ping && !f.ping.answered && f.ping.ago < REPLY_FOR;
+  const asks = f.ping && !f.ping.answered;
   const bubble = f.ping
     ? `<div class="bd-said ${asks ? "new" : ""}"><p>${escapeHtml(f.ping.message)}<small>${agoText(f.ping.ago)}</small></p>${
         asks ? `<div class="bd-replies">${REPLIES.map((r) => `<button type="button" data-reply="${Number(f.id)}" data-text="${escapeHtml(r)}">${escapeHtml(r)}</button>`).join("")}</div>` : ""
@@ -239,7 +239,7 @@ async function sendPing(to, message) {
   toast(message, "ok", `Pinged ${first(to.name)}`);
   const res = await now(
     () => {
-      Object.assign(to, { wait: 10, justSent: true });
+      Object.assign(to, { wait: PING_LASTS, justSent: true });
       if (to.ping) to.ping.answered = true;
     },
     () => api("/api/friends/ping", { method: "POST", body: JSON.stringify({ to: to.id, message }) })
