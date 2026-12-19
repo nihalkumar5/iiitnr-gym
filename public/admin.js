@@ -12,7 +12,9 @@ import {
   openActionMenu,
   showDialog,
   toast,
-} from "/shared.js?v=28";
+  ROLES,
+  roleInfo,
+} from "/shared.js?v=29";
 import { mascot, setMood } from "/mascot.js?v=23";
 
 // One script for the three admin screens: dashboard, members, settings.
@@ -401,7 +403,7 @@ const FILTERS = [
   ["inside", "Inside", (m) => m.is_inside],
   ["nohours", "No hours set", (m) => !m.gender && (m.role || "student") === "student"],
   ["gymstaff", "Staff", (m) => m.member_type === "staff" && (m.role || "student") === "student"],
-  ["team", "Gate & admins", (m) => (m.role || "student") !== "student"],
+  ["team", "Guards & admins", (m) => (m.role || "student") !== "student"],
   ["banned", "Banned", (m) => m.is_banned],
 ];
 let showing = new URLSearchParams(location.search).get("show") || "all";
@@ -459,8 +461,9 @@ function renderMembers() {
           </button></div>
         <div class="mb-sets ${guard(m) ? "one" : ""}">
           <label class="${m.gender || (m.role || "student") !== "student" ? "" : "need"} ${guard(m) ? "hidden" : ""}"><span>Hours</span><select data-set="gender" data-id="${m.id}" aria-label="Gym hours for ${name}">${opts([["", "Not set"], ["Male", "Male"], ["Female", "Female"]], m.gender || "")}</select></label>
-          <label class="${(m.role || "student") === "student" ? "" : "staff"}"><span>Role</span><select data-set="role" data-id="${m.id}" ${m.locked ? "disabled" : ""} aria-label="Role for ${name}">${opts([["student", "Student"], ["gatekeeper", "Gatekeeper"], ["admin", "Admin"]], m.role || "student")}</select></label>
+          <label class="${(m.role || "student") === "student" ? "" : "staff"}"><span>Role</span><select data-set="role" data-id="${m.id}" ${m.locked ? "disabled" : ""} aria-label="Role for ${name}">${opts(Object.entries(ROLES).map(([k, r]) => [k, r.name]), m.role || "student")}</select></label>
         </div>
+        <p class="mb-note"><b>${roleInfo(m.role).name}:</b> ${roleInfo(m.role).can}</p>
         ${m.locked ? `<p class="mb-note">${m.locked === "self" ? "This is you. Another admin can change your role." : "Always an admin: this email is on the list in Settings."}</p>` : ""}
       </li>`;
     })
@@ -541,7 +544,7 @@ async function changeRole(id, role) {
   if (role === "admin") {
     const ok = await showDialog({
       title: `Make ${name} an admin?`,
-      message: "Admins can change members, hours and settings.",
+      message: "They can change members, hours and settings. They keep their own gym pass too.",
       icon: "shield",
       confirmText: "Make admin",
     });
@@ -549,7 +552,7 @@ async function changeRole(id, role) {
   }
   try {
     await api(`/api/students/${id}`, { method: "PATCH", body: JSON.stringify({ role }) });
-    toast(`${name} is now ${role === "admin" ? "an admin" : `a ${role}`}`);
+    toast(`${name} is now ${roleInfo(role).a}`);
     await Promise.all([loadAdminStudents(), loadRoleNav(), refresh()]);
   } catch (err) {
     toast(err.message, "error");
@@ -660,7 +663,7 @@ async function openMember(id) {
     m.is_banned ? `<b class="tag banned">Banned</b>` : "",
     s.isInside ? `<b class="tag inside">Inside now</b>` : "",
     staff ? `<b class="tag staff">Staff</b>` : "",
-    m.role !== "student" ? `<b class="tag role">${m.role === "admin" ? "Admin" : "Gatekeeper"}</b>` : "",
+    m.role !== "student" ? `<b class="tag role">${roleInfo(m.role).name}</b>` : "",
   ].join("");
   const visits = d.visits
     .map((v) => {
@@ -769,7 +772,7 @@ on("adminAddStudentForm", "submit", async (e) => {
     form.reset();
     fitAddForm();
     openAdd(false);
-    toast(res.existed ? `${res.student.name} is now ${res.student.role === "admin" ? "an admin" : "a gatekeeper"}` : `${res.student.name} can sign in now`);
+    toast(res.existed ? `${res.student.name} is now ${roleInfo(res.student.role).a}` : `${res.student.name} can sign in now`);
     await Promise.all([loadAdminStudents(), refresh()]);
   } catch (err) {
     msg.className = "error-text";
