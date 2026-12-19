@@ -40,9 +40,9 @@
       setTimeout(function () { d.classList.remove("booting"); }, 7000); // never stuck
     })(document.documentElement);
   </script>
-  <link rel="stylesheet" href="/styles.css?v=102" />
+  <link rel="stylesheet" href="/styles.css?v=103" />
   <script src="/vendor/qrcode.min.js" defer></script>
-  <script type="module" src="/student.js?v=50"></script>
+  <script type="module" src="/student.js?v=51"></script>
 </head>
 <body data-page="home">
   <!-- Launch screen: the app icon on its own colour, then its name. The phone's launch screen
@@ -89,7 +89,7 @@
       try { her = localStorage.getItem("look") === "her"; } catch (e) {}
       var pics = document.querySelectorAll("#hub .hub-rep img"), who = her ? "her" : "rep";
       pics[0].src = "/rep/" + who + "-lift.webp";
-      pics[1].src = "/rep/" + who + "-happy.webp";
+      pics[1].src = "/rep/pax-happy.webp"; // the gate pass has its own character: a suitcase
     })();
   </script>
   <div class="app-shell">
@@ -152,7 +152,7 @@
         <div class="home">
           <!-- Sign in. Phone: the scene fills the screen and the sheet carries the button.
                Desktop: the words on the left, the scene as a poster on the right. -->
-          <div id="loginFlowCard" class="lg no-print">
+          <div id="loginFlowCard" class="lgn no-print">
             <div class="lg-brand"><img src="/iiitnr-logo.png" alt="IIIT Naya Raipur" width="40" height="40" /><strong>IIITNR Pass</strong></div>
             <div class="lg-copy">
               <h1 class="bg-title"><span><i>Your passes,</i></span><span><i>one tap away</i></span></h1>
@@ -198,7 +198,6 @@
               <p id="hsSub" class="hero-bubble"></p>
             </div>
             <button type="button" id="hsMascot" class="hero-rep" aria-label="Say hi to Rep"></button>
-            <button type="button" class="hub-open" data-hub><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>All passes</button>
             <button type="button" id="showPassBtn" class="hero-cta hidden"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h3v3"/></svg><span>Show my pass</span></button>
           </section>
 

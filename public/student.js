@@ -1,4 +1,4 @@
-import { $, api, escapeHtml, initShell, daysToSet, showDialog, openActionMenu, slotsFor, toast, crowdOf, notify, chime, getPref, onLive, icon, stopPush } from "/shared.js?v=31";
+import { $, api, escapeHtml, initShell, daysToSet, showDialog, openActionMenu, slotsFor, toast, crowdOf, notify, chime, getPref, onLive, icon, stopPush } from "/shared.js?v=32";
 import { runOnboarding } from "/onboarding.js?v=28";
 import { initBuddies } from "/buddies.js?v=7";
 import { mascot, setMood } from "/mascot.js?v=23";
@@ -681,17 +681,39 @@ function setHub(on) {
 }
 // Once per opening, after signing in. Links that already know where they're going
 // (?view=pass, a ping's #buddies) skip it.
-function askWhichPass() {
-  let asked = false;
+function hubDue() {
+  if (new URLSearchParams(location.search).has("passes")) return true; // "All passes", from another page
   try {
-    asked = sessionStorage.getItem("hub") === "1";
+    return sessionStorage.getItem("hub") !== "1" && !location.search && !location.hash;
+  } catch {
+    return false; // storage is off: asking on every page load would be worse
+  }
+}
+let gymIsDashboard = false; // an admin opening the app: their side of the gym is the dashboard
+$("hubGym").addEventListener("click", () => {
+  if (!gymIsDashboard) return setHub(false);
+  try {
+    sessionStorage.setItem("hub", "1");
+  } catch {
+    // can't be: hubDue() needed it
+  }
+  location.replace("/admin");
+});
+$("hubGate").addEventListener("click", () => {
+  if ($("hubGate").target) return; // the college's app opens beside this; stay on the choice
+  try {
+    sessionStorage.setItem("hub", "1"); // Home is the gym from here on
   } catch {
     // private mode
   }
-  if (!asked && !location.search && !location.hash) setHub(true);
-}
-$("hubGym").addEventListener("click", () => setHub(false));
-document.querySelectorAll("[data-hub]").forEach((b) => b.addEventListener("click", () => setHub(true)));
+});
+// "All passes" in the menus: already here, so it just comes up
+document.addEventListener("click", (e) => {
+  const link = e.target.closest?.('a[href="/?passes"]');
+  if (!link || e.metaKey || e.ctrlKey) return;
+  e.preventDefault();
+  setHub(true);
+});
 
 async function maybeOnboard(data) {
   await afterHub();
@@ -1070,10 +1092,17 @@ async function loadAuth() {
     const params = new URLSearchParams(window.location.search);
     // Staff go to their own screen; the launch screen stays up until it opens
     if (data.user && data.isGatekeeper && !data.isAdmin) return window.location.replace("/gate");
-    if (data.user && data.isAdmin && !params.has("view") && !params.has("roll")) return window.location.replace("/admin");
+    if (data.user && data.isAdmin && !params.has("view") && !params.has("roll")) {
+      if (!hubDue()) return window.location.replace("/admin");
+      gymIsDashboard = true;
+    }
     state.isAdmin = Boolean(data.isAdmin);
     state.firebaseConfig = data.firebaseConfig;
     state.googleClientId = data.googleClientId || "";
+    if (data.gatePass === "here") {
+      $("hubGate").href = "/gatepass";
+      $("hubGate").removeAttribute("target");
+    }
     state.googlePopup = Boolean(data.googlePopup);
     state.allowedDomain = data.allowedDomain || "iiitnr.edu.in";
 
@@ -1086,7 +1115,10 @@ async function loadAuth() {
         : data.user.email;
       $("loginFlowCard").classList.add("hidden");
       document.body.classList.remove("is-landing");
-      askWhichPass();
+      if (hubDue()) {
+        setHub(true);
+        if (params.has("passes")) history.replaceState(null, "", "/"); // a reload is not asking again
+      }
       // An admin opened someone else's pass from Members: show that one, not their own
       const own = String(data.student?.roll_no || "").toUpperCase();
       state.viewing = Boolean(presetRollParam && data.isAdmin && presetRollParam.trim().toUpperCase() !== own);
