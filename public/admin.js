@@ -41,15 +41,17 @@ const { refresh, loadRoleNav } = initShell(PAGE, (snap) => {
 });
 
 // ---------- Rep on the dashboard ----------
-// He sways and breathes on his own (styles), does something every few seconds,
-// leans towards the pointer, and reacts when someone really comes in or leaves.
+// Stays still until attendance changes (entry/exit/mood shift) or someone taps him.
 const rep = { base: "", act: 0, busyUntil: 0, people: null };
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 function repAct(mood, ms) {
+  const spot = $("dashRep");
+  if (!spot) return;
   clearTimeout(rep.act);
   rep.busyUntil = Date.now() + ms;
-  if (rep.base === mood) hop($("dashRep"));
-  else setMood($("dashRep"), mood);
+  const shown = spot.querySelector(".mascot")?.dataset.mood;
+  if (shown === mood) hop(spot);
+  else setMood(spot, mood);
   rep.act = setTimeout(() => {
     rep.busyUntil = 0;
     setMood($("dashRep"), rep.base);
@@ -89,32 +91,10 @@ function liveRep(mood, inside) {
   rep.people = now;
 }
 function startRep(spot) {
-  if (still.matches) return;
-  const idle = [["excited", 2000], ["", 0], ["curious", 2200], ["excited", 1600], ["proud", 2000]];
-  let turn = 0;
-  const next = () => {
-    setTimeout(() => {
-      // only when he has nothing better to do, and someone can see him
-      if (!document.hidden && rep.base === "happy" && Date.now() > rep.busyUntil) {
-        const [mood, ms] = idle[turn++ % idle.length];
-        if (mood) repAct(mood, ms);
-        else hop(spot);
-      }
-      next();
-    }, 3200 + Math.random() * 2000);
-  };
-  next();
-  setTimeout(() => rep.base === "happy" && Date.now() > rep.busyUntil && repAct("excited", 1800), 900); // hello
-  const card = spot.closest(".dsh-now");
-  card.addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "mouse") return;
-    const r = spot.getBoundingClientRect();
-    const x = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / r.width));
-    spot.style.setProperty("--lean", `${(x * 7).toFixed(1)}deg`);
-    spot.style.setProperty("--step", `${(x * 12).toFixed(1)}px`);
+  // Only react when tapped or when attendance/mood changes (liveRep).
+  spot.addEventListener("click", () => {
+    if (!still.matches) repAct("excited", 1600);
   });
-  card.addEventListener("pointerleave", () => ["--lean", "--step"].forEach((v) => spot.style.removeProperty(v)));
-  spot.addEventListener("click", () => repAct("excited", 1600));
 }
 
 // ---------- Dashboard ----------

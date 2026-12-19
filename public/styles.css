@@ -5300,13 +5300,14 @@ body:is([data-page="profile"], [data-page="members"]) .stack-form .btn-primary {
 .hero { position: relative; overflow: hidden; isolation: isolate; height: 356px; padding: 18px; border-radius: 32px; background: var(--fl-lime); color: var(--ink); font-family: var(--fl-font); }
 .hero-rays { position: absolute; z-index: -1; width: 900px; height: 900px; right: -338px; top: -262px; border-radius: 50%; background: repeating-conic-gradient(var(--fl-ray, #d9f78a) 0 11.25deg, transparent 11.25deg 22.5deg); -webkit-mask-image: radial-gradient(circle, #000 0 26%, transparent 56%); mask-image: radial-gradient(circle, #000 0 26%, transparent 56%); animation: hero-spin 90s linear infinite; }
 @keyframes hero-spin { to { transform: rotate(360deg); } }
-.hero-copy { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; }
+.hero-copy { position: static; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; }
+.hero-copy > :not(.hero-bubble) { position: relative; z-index: 2; }
 .hero .hs-pill { height: 28px; background: rgba(255, 255, 255, 0.65); font: 600 0.8rem/1 var(--fl-font); }
 .hero .status-dot { width: 8px; height: 8px; margin: 0; box-shadow: none; animation: none; background: #12924a; }
 .hero .status-dot.closed { background: var(--ink-3); }
 .hero .status-dot.other { background: #ff7a1a; }
 #hsTitle { display: block; max-width: 8ch; margin-top: 12px; font: 800 clamp(2.5rem, 11.6vw, 3rem)/0.94 var(--fl-font); letter-spacing: -0.055em; color: var(--ink); }
-.hero-bubble { position: relative; max-width: 118px; margin: 16px 0 0; padding: 10px 13px 11px; border-radius: 17px; background: var(--fl-white); font: 600 0.95rem/1.2 var(--fl-font); letter-spacing: -0.015em; color: var(--ink); }
+.hero-bubble { position: absolute; z-index: 2; right: 178px; top: 146px; max-width: min(160px, calc(100% - 196px)); margin: 0; padding: 10px 13px 11px; border-radius: 17px; background: var(--fl-white); font: 600 0.95rem/1.2 var(--fl-font); letter-spacing: -0.015em; color: var(--ink); }
 .hero-bubble::after { content: ""; position: absolute; right: -7px; top: 15px; width: 15px; height: 15px; background: var(--fl-white); border-radius: 0 4px 0 0; transform: rotate(45deg); }
 .hero-bubble:empty { display: none; }
 .hero-bubble.pop { animation: bubble-pop 0.42s cubic-bezier(0.3, 1.6, 0.5, 1); transform-origin: 100% 30%; }
@@ -5377,7 +5378,7 @@ body:is([data-page="profile"], [data-page="members"]) .stack-form .btn-primary {
   .home:has(#loginFlowCard.hidden) .duo { grid-column: 2; grid-row: 2; }
   .home:has(#loginFlowCard.hidden) #weekSummary { grid-column: 2; grid-row: 3; }
   .hero #hsTitle { font-size: 4.6rem; }
-  .hero-bubble { max-width: 190px; font-size: 1.15rem; padding: 13px 17px; }
+  .hero-bubble { right: 320px; top: auto; bottom: 295px; max-width: min(190px, calc(100% - 350px)); font-size: 1.15rem; padding: 13px 17px; }
   .hero-rep { right: 10px; bottom: 84px; }
   .hero-rep .mascot { --m-size: 380px !important; }
   .hero-cta { left: 20px; right: 20px; bottom: 20px; height: 66px; border-radius: 24px; font-size: 1.2rem; }
@@ -7095,18 +7096,17 @@ html[data-theme="dark"] .side-switch a[aria-current="true"]:not([href^="/?"]) { 
 @container (max-width: 429px) { .dsh-now:has(.dsh-split) .dsh-rep { right: 18px; } .dsh-now:has(.dsh-split) .dsh-rep .mascot { --m-size: 182px !important; } }
 @media (max-width: 1023px) { .dsh-rep { right: 16px; top: 34px; } }
 
-/* alive: a weight shift from foot to foot, deeper breaths, and a lean towards the pointer */
-.dsh-body { display: block; cursor: pointer; rotate: var(--lean, 0deg); translate: var(--step, 0) 0; transform-origin: 50% 96%; transition: rotate 0.5s var(--ease-ios), translate 0.5s var(--ease-ios); }
-.dsh-body .mascot { transform-origin: 52% 96%; animation: rep-sway 4.4s ease-in-out infinite; }
-.dsh-body .mascot:not(.is-hop):is(.mood-happy, .mood-proud, .mood-curious) .mascot-body { animation: rep-breathe 2.2s ease-in-out infinite; }
-.dsh-body .mascot.mood-lift:not(.is-hop) .mascot-body { animation: m-pump 1.5s ease-in-out infinite; }
-.dsh-body .mascot.mood-sleepy { animation-duration: 7s; }
+/* calm at rest on admin dashboard: moves only on events or click (.is-hop) */
+.dsh-body { display: block; cursor: pointer; }
+.dsh-body .mascot { transform-origin: 52% 96%; animation: none; }
+.dsh-body .mascot:not(.is-hop) .mascot-body,
+.dsh-body .mascot:not(.is-hop) .mascot-shadow { animation: none; }
+.dsh-body .mascot.is-hop .mascot-body { animation: m-hop .55s cubic-bezier(.3,1.4,.5,1); }
+.dsh-body .mascot.is-hop .mascot-shadow { animation: m-shadow-b .55s ease-out; }
 .dsh-say { position: absolute; z-index: 2; right: 58%; top: -6px; padding: 12px 17px; border-radius: 22px 22px 6px 22px; background: #fff; color: #1c1917; font: 700 1.05rem/1 var(--fl-font); letter-spacing: -0.02em; white-space: nowrap; opacity: 0; pointer-events: none; transform-origin: 100% 100%; }
 .dsh-say.show { animation: rep-say 3.4s both; }
-@keyframes rep-sway { 0%, 100% { transform: rotate(-2.4deg) translateX(-3px); } 50% { transform: rotate(2.4deg) translateX(3px); } }
-@keyframes rep-breathe { 0%, 100% { transform: none; } 50% { transform: scale(1.035, 0.955); } }
 @keyframes rep-say { 0% { opacity: 0; transform: scale(0.6); } 8%, 86% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
-@media (prefers-reduced-motion: reduce) { .dsh-body, .dsh-body .mascot { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dsh-body, .dsh-body .mascot, .dsh-body .mascot-body, .dsh-body .mascot-shadow { animation: none !important; transition: none; } }
 
 /* Scanner: a camera problem has to be seen */
 .gt-idle #scannerOverlayMsg.is-problem { max-width: 32ch; padding: 11px 15px; border-radius: 16px; background: #fff; color: #a3271c; font-weight: 700; }
