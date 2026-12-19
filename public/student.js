@@ -831,28 +831,23 @@ async function signInWithCollegeGoogle({ staff = false } = {}) {
 }
 
 // The launch screen goes once the first real screen is ready: Home or Sign-in.
-// Rep finishes the rep he is on (so nothing snaps), jumps, and the curtain lifts.
-const REPS_FROM = 1000; // ms after he drops in; both match the splash keyframes
-const REP_MS = 750;
-const JUMP_MS = 480;
+// The first time, the light gets to come on before it opens.
+const SPLASH_MIN = 1650; // ms; the intro in the splash styles is done by then
 let leaving = false;
 function bootDone() {
   const d = document.documentElement;
   if (leaving || !d.classList.contains("booting")) return;
   leaving = true;
-  const open = () => {
+  const { quick = true, start = 0 } = window.splash || {};
+  const shown = start ? performance.now() - start : 0;
+  setTimeout(() => {
     d.classList.add("booted");
     d.classList.remove("booting");
-    setTimeout(() => $("splash")?.remove(), 900);
-  };
-  const { quick = true, start = 0 } = window.splash || {};
-  if (quick) return open();
-  const t = start ? performance.now() - start : 0;
-  const reps = Math.max(1, Math.ceil((t - REPS_FROM) / REP_MS));
-  setTimeout(() => {
-    d.classList.add("sp-cheer");
-    setTimeout(open, JUMP_MS);
-  }, REPS_FROM + reps * REP_MS - t);
+    setTimeout(() => {
+      $("splash")?.remove();
+      d.classList.add("splash-gone");
+    }, 1000);
+  }, quick ? 0 : Math.max(0, SPLASH_MIN - shown));
 }
 
 async function loadAuth() {

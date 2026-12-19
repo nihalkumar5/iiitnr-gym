@@ -6877,135 +6877,69 @@ html[data-theme="dark"] .signout-row:hover { background: #3b2220; }
 html:root .pv.pv:not([data-state="stop"]) { --pv: var(--fl-lime); --pv-2: var(--fl-lime-2); }
 
 /* ============ Launch screen ============
-   One gag, told in five beats, all from the moment .sp-go is set:
-     0.00  Rep falls in with his barbell (stretched by speed)
-     0.36  he lands: squash, dust, shock ring, the name gets knocked up
-     0.50  Disk rolls in from the left, Sip hops in from the right
-     1.00  he does reps, one every 0.75s, for as long as the app needs
-     ready .sp-cheer: crouch, jump, confetti; then .booted lifts the curtain
-   Same lime as the phone's own app splash, so the handover is seamless.
-   Only transform and opacity move, so it stays smooth on cheap phones.
-   The 1s / 0.75s / 0.48s timings are mirrored in bootDone() in student.js. */
-#splash { --r: min(52vw, 34vh, 330px); --bg: #cbf266; --trail: #a9d93a; --sun: #dcf893; position: fixed; inset: 0; z-index: 1000; display: none; background: var(--bg); color: #1c1917; }
-html[data-theme="dark"] #splash { --bg: #131110; --trail: #4a6114; --sun: #222b10; color: #f6f2ee; }
+   A photo studio. From the moment .sp-go is set:
+     0.00  the crew stands in silhouette, drifting slowly towards the camera
+     0.30  the light opens from above: Rep first, then Disk and Sip
+     0.75  the name rises out of its own baseline, letter by letter
+     1.30  quiet breathing for as long as the app needs
+     ready .booted: the light's circle opens onto the app itself
+   Long ease-outs, nothing bounces. Starts on the same lime as the phone's own
+   app splash, so the handover is seamless. SPLASH_MIN in student.js matches. */
+:root { --sp-out: cubic-bezier(0.16, 1, 0.3, 1); --sp-iris: cubic-bezier(0.76, 0, 0.18, 1); --sp-y: 45vh; }
+#splash { --r: min(56vw, 40vh, 420px); --glow: rgba(255, 255, 255, 0.8); --beam: rgba(255, 255, 255, 0.62); --shape: brightness(0) invert(0.16) sepia(1) hue-rotate(35deg) saturate(2.2); --mirror: 0.2; position: fixed; inset: 0; z-index: 1000; display: none; overflow: hidden; background: radial-gradient(120% 70% at 50% 46%, #d8f78a 0%, #cbf266 48%, #b5e04a 100%); color: #1c1917; }
+html[data-theme="dark"] #splash { --glow: rgba(203, 242, 102, 0.5); --beam: rgba(226, 246, 180, 0.34); --shape: brightness(0.17) saturate(0.7); --mirror: 0.3; background: radial-gradient(120% 70% at 50% 46%, #24211e 0%, #141210 46%, #0a0908 100%); color: #faf7f2; }
 html:is(.booting, .booted) #splash { display: block; }
-#splash span { position: absolute; display: block; }
-#splash img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.sp-stage { position: absolute; left: 50%; top: 46%; width: var(--r); height: var(--r); margin: calc(var(--r) / -2) 0 0 calc(var(--r) / -2); }
-html:not(.sp-go) .sp-stage { visibility: hidden; }
+html:not(.sp-go) #splash > * { visibility: hidden; }
+#splash span, #splash img { position: absolute; display: block; }
 
-.sp-sun { inset: -42%; border-radius: 50%; background: var(--sun); animation: sp-sun 0.9s 0.36s var(--spring) both; }
-.sp-shadow { left: 14%; right: 14%; bottom: -1%; height: 7%; border-radius: 50%; background: rgba(40, 60, 0, 0.28); animation: sp-shadow 0.95s both; }
-.sp-ring { left: 5%; right: 5%; bottom: -8%; height: 22%; border: 5px solid #fff; border-radius: 50%; animation: sp-ring 0.6s 0.36s cubic-bezier(0.1, 0.7, 0.3, 1) both; }
-.sp-dust { left: 50%; bottom: 2%; width: 13%; height: 13%; margin-left: -6.5%; }
-.sp-dust i { position: absolute; inset: 0; border-radius: 50%; background: #fff; animation: sp-dust 0.62s 0.36s cubic-bezier(0.1, 0.75, 0.3, 1) both; }
+/* the light: a soft cone from above, and the pool it makes on the floor */
+.sp-beam { left: 50%; top: -12vh; width: calc(var(--r) * 2.3); height: calc(var(--sp-y) + var(--r) * 0.5 + 12vh); margin-left: calc(var(--r) * -1.15); filter: blur(26px); transform-origin: 50% 0; animation: sp-beam 1.2s 0.28s var(--sp-out) both; }
+/* the shape is cut inside, so the blur outside it softens the edges */
+.sp-beam::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, var(--beam) 0%, transparent 94%); clip-path: polygon(40% 0, 60% 0, 94% 100%, 6% 100%); }
+.sp-pool { left: -65%; right: -65%; bottom: -24%; height: 52%; background: radial-gradient(50% 50% at 50% 50%, var(--glow) 0%, transparent 100%); animation: sp-pool 1.2s 0.34s var(--sp-out) both; }
 
-.sp-rep, .sp-reps { inset: 0; transform-origin: 50% 97%; }
-.sp-rep { animation: sp-drop 0.95s both; }
-.sp-reps { animation: sp-reps 0.75s 1s infinite; }
-.sp-yay { opacity: 0; }
+.sp-stage { position: absolute; left: 50%; top: var(--sp-y); width: var(--r); height: var(--r); margin: calc(var(--r) / -2) 0 0 calc(var(--r) / -2); }
+.sp-crew { position: absolute; inset: 0; transform-origin: 50% 80%; animation: sp-dolly 2.2s var(--sp-out) both, sp-fade-in 0.5s ease-out both; }
+.sp-one { transform-origin: 50% 97%; }
+.sp-rep { inset: 0; animation: sp-breathe 2.6s 1.3s ease-in-out infinite; }
+.sp-disk, .sp-sip { bottom: 5%; width: 56%; height: 56%; }
+.sp-disk { left: -33%; animation: sp-from-right 1.5s var(--sp-out) both; }
+.sp-sip { right: -33%; animation: sp-from-left 1.5s var(--sp-out) both; }
+#splash img { inset: 0; width: 100%; height: 100%; }
+.sp-dark { filter: var(--shape); }
+.sp-lit { animation: sp-light 0.85s 0.36s cubic-bezier(0.3, 0, 0.2, 1) both; }
+:is(.sp-disk, .sp-sip) .sp-lit { animation-delay: 0.52s; }
+/* the polished floor */
+.sp-floor { top: 94% !important; transform: scaleY(-1); -webkit-mask-image: linear-gradient(0deg, #000 0%, transparent 34%); mask-image: linear-gradient(0deg, #000 0%, transparent 34%); animation: sp-mirror 0.95s 0.46s ease-out both; }
 
-.sp-pal { bottom: -3%; width: 47%; height: 47%; }
-.sp-pal img { transform-origin: 50% 97%; animation: sp-bob 0.75s 1.375s ease-in-out infinite; }
-.sp-disk { left: -41%; animation: sp-roll 0.75s 0.48s both; }
-.sp-sip { right: -41%; animation: sp-hop 0.75s 0.55s both; }
+.sp-name { position: absolute; left: 50%; top: calc(100% + 9.5vh); display: flex; overflow: hidden; padding: 0.06em 0.08em 0.22em; transform: translateX(-50%); font: 800 clamp(2.1rem, 9.4vw, 3.6rem)/1 var(--fl-font); letter-spacing: -0.06em; white-space: nowrap; }
+.sp-name i { font-style: normal; animation: sp-rise 0.95s calc(0.72s + var(--i) * 0.026s) var(--sp-out) both; }
 
-.sp-name { position: absolute; left: 50%; top: calc(100% + 5vh); display: flex; transform: translateX(-50%); font: 800 clamp(2.4rem, 11vw, 4rem)/1 var(--fl-font); letter-spacing: -0.06em; white-space: nowrap; }
-.sp-name i { font-style: normal; animation: sp-letter 0.7s calc(0.38s + var(--i) * 0.028s) both; }
+/* out: the app opens from the middle of the light */
+html.booted #splash { pointer-events: none; }
+html.booted .sp-crew { animation: sp-leave 0.8s var(--sp-iris) both; }
+html.booted .sp-name { animation: sp-name-out 0.35s ease-in both; }
+html.booted:not(.splash-gone) .app-shell { position: relative; z-index: 1001; min-height: 100vh; background: var(--fl-page); animation: sp-iris 0.85s var(--sp-iris) both; }
 
-.sp-confetti { left: 50%; top: 45%; width: 30%; height: 30%; margin: -15% 0 0 -15%; }
-.sp-confetti i { position: absolute; left: 42%; top: 42%; width: 16%; height: 26%; border-radius: 30%; background: var(--c); opacity: 0; }
-/* --x/--y are in % of the piece itself, so scale them up to stage size */
-.sp-cheer .sp-confetti i { animation: sp-confetti 0.95s 0.17s both; }
+@keyframes sp-beam { from { opacity: 0; transform: scaleX(0.12); } }
+@keyframes sp-pool { from { opacity: 0; transform: scale(0.25, 0.5); } }
+@keyframes sp-dolly { from { transform: scale(0.9); } }
+@keyframes sp-from-right { from { transform: translateX(34%); } }
+@keyframes sp-from-left { from { transform: translateX(-34%); } }
+@keyframes sp-fade-in { from { opacity: 0; } }
+@keyframes sp-light { from { opacity: 0; } }
+@keyframes sp-mirror { from { opacity: 0; } to { opacity: var(--mirror); } }
+@keyframes sp-rise { from { transform: translateY(118%); } }
+@keyframes sp-breathe { 45% { transform: scale(1.012, 0.976); } }
+@keyframes sp-leave { to { transform: scale(1.14); } }
+@keyframes sp-name-out { to { opacity: 0; } }
+@keyframes sp-iris { from { clip-path: circle(0 at 50vw var(--sp-y)); } to { clip-path: circle(66vmax at 50vw var(--sp-y)); } }
 
-/* beat 5: the jump */
-.sp-cheer .sp-reps { animation: none; }
-.sp-cheer .sp-rep { animation: sp-jump 0.95s both; }
-.sp-cheer .sp-lift { animation: sp-off 0.17s steps(1, end) both; }
-.sp-cheer .sp-yay { animation: sp-on 0.17s steps(1, end) both; }
-.sp-cheer .sp-shadow { animation: sp-shadow-jump 0.95s both; }
-.sp-cheer .sp-pal img { animation: sp-pal-jump 0.8s 0.06s both; }
-.sp-cheer .sp-sip img { animation-delay: 0.12s; }
-
-/* the curtain: lime, then a darker wave trailing under it */
-#splash::before, #splash::after { content: ""; position: absolute; left: -12%; right: -12%; top: calc(100% - 8vh); height: 16vh; border-radius: 0 0 50% 50%; background: var(--bg); visibility: hidden; }
-#splash::before { top: calc(100% - 8vh); height: 26vh; background: var(--trail); z-index: -1; }
-html.booted #splash { pointer-events: none; animation: sp-curtain 0.75s cubic-bezier(0.7, 0, 0.25, 1) forwards; }
-html.booted #splash::before, html.booted #splash::after { visibility: visible; }
-
-@keyframes sp-drop {
-  0% { transform: translateY(-110vh) scale(0.86, 1.2); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.55); }
-  38% { transform: translateY(0) scale(0.88, 1.16); animation-timing-function: ease-out; }
-  47% { transform: scale(1.24, 0.7); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
-  64% { transform: translateY(-7%) scale(0.95, 1.08); animation-timing-function: ease-in; }
-  78% { transform: scale(1.06, 0.94); animation-timing-function: ease-in-out; }
-  90% { transform: scale(0.985, 1.015); }
-  100% { transform: none; }
-}
-@keyframes sp-reps {
-  0%, 100% { transform: none; animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1); }
-  36% { transform: scale(1.09, 0.87); animation-timing-function: cubic-bezier(0.2, 0, 0.1, 1); }
-  66% { transform: translateY(-3%) scale(0.95, 1.07); animation-timing-function: ease-in-out; }
-}
-@keyframes sp-jump {
-  0% { transform: none; animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
-  17% { transform: scale(1.18, 0.74); animation-timing-function: cubic-bezier(0.1, 0.6, 0.3, 1); }
-  48% { transform: translateY(-40%) scale(0.95, 1.08) rotate(-5deg); animation-timing-function: ease-in-out; }
-  72% { transform: translateY(-44%) rotate(6deg); animation-timing-function: ease-in; }
-  100% { transform: translateY(-26%) rotate(4deg); }
-}
-@keyframes sp-off { 0% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes sp-on { 0% { opacity: 0; } 100% { opacity: 1; } }
-@keyframes sp-shadow { 0% { transform: scale(0.2); opacity: 0; } 38% { transform: scale(0.8); opacity: 1; } 47% { transform: scale(1.3); } 64% { transform: scale(0.88); opacity: 0.8; } 78%, 100% { transform: none; opacity: 1; } }
-@keyframes sp-shadow-jump { 17% { transform: scale(1.2); opacity: 1; } 50%, 100% { transform: scale(0.5); opacity: 0.45; } }
-@keyframes sp-sun { from { transform: scale(0); } }
-@keyframes sp-ring { 0% { transform: scale(0.3); opacity: 0; } 5% { opacity: 1; } 100% { transform: scale(2.1); opacity: 0; } }
-@keyframes sp-dust { 0% { transform: scale(0.3); opacity: 0; } 8% { opacity: 1; } 100% { transform: translate(var(--x), var(--y)) scale(var(--s)); opacity: 0; } }
-@keyframes sp-roll {
-  0% { transform: translateX(-75vw) rotate(-540deg); animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1); }
-  74% { transform: translateX(8%) rotate(16deg); animation-timing-function: ease-in-out; }
-  90% { transform: rotate(-5deg); }
-  100% { transform: none; }
-}
-@keyframes sp-hop {
-  0% { transform: translate(75vw, 0); animation-timing-function: cubic-bezier(0.2, 0.5, 0.6, 1); }
-  22% { transform: translate(48vw, -70%) rotate(-10deg); animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.5); }
-  42% { transform: translate(24vw, 0) scale(1.1, 0.85); animation-timing-function: cubic-bezier(0.2, 0.5, 0.6, 1); }
-  62% { transform: translate(9vw, -45%) rotate(8deg); animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.5); }
-  82% { transform: scale(1.14, 0.82); animation-timing-function: ease-out; }
-  92% { transform: scale(0.97, 1.04); }
-  100% { transform: none; }
-}
-@keyframes sp-bob { 0%, 100% { transform: none; } 50% { transform: translateY(-9%) scale(0.97, 1.04); } }
-@keyframes sp-pal-jump {
-  0% { transform: none; }
-  20% { transform: scale(1.14, 0.8); animation-timing-function: cubic-bezier(0.1, 0.6, 0.3, 1); }
-  55% { transform: translateY(-55%) scale(0.96, 1.06) rotate(-8deg); animation-timing-function: ease-in; }
-  100% { transform: translateY(-30%) rotate(6deg); }
-}
-@keyframes sp-letter {
-  0% { transform: translateY(55%) scale(1.1, 0.2); opacity: 0; animation-timing-function: cubic-bezier(0.1, 0.6, 0.3, 1); }
-  12% { opacity: 1; }
-  40% { transform: translateY(-48%) scale(0.94, 1.12) rotate(-5deg); animation-timing-function: ease-in; }
-  68% { transform: scale(1.1, 0.84); animation-timing-function: ease-out; }
-  84% { transform: translateY(-7%); }
-  100% { transform: none; opacity: 1; }
-}
-@keyframes sp-confetti {
-  0% { transform: scale(0.2); opacity: 0; animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1); }
-  6% { opacity: 1; }
-  55% { transform: translate(calc(var(--x) * 6), calc(var(--y) * 3.2)) rotate(var(--t)); opacity: 1; animation-timing-function: ease-in; }
-  100% { transform: translate(calc(var(--x) * 6.8), calc(var(--y) * 2.2)) rotate(calc(var(--t) * 2)); opacity: 1; }
-}
-@keyframes sp-curtain { to { transform: translateY(-122vh); } }
-
-/* Reloads, the pass shortcut: everyone already in place, no waiting */
-.sp-quick :is(.sp-sun, .sp-shadow, .sp-rep, .sp-pal, .sp-name i) { animation: none; }
-.sp-quick :is(.sp-ring, .sp-dust) { display: none !important; }
-.sp-quick .sp-reps { animation-delay: 0s; }
-.sp-quick .sp-pal img { animation-delay: 0.375s; }
-html.sp-quick.booted #splash { animation-duration: 0.5s; }
-@media (prefers-reduced-motion: reduce) { #splash *, html.booted #splash { animation: none !important; } }
+/* Reloads and the pass shortcut: the light is already on, no waiting */
+.sp-quick #splash :is(.sp-beam, .sp-pool, .sp-crew, .sp-disk, .sp-sip, .sp-lit, .sp-name i) { animation: none; }
+.sp-quick .sp-floor { animation: none; opacity: var(--mirror); }
+html.sp-quick.booted:not(.splash-gone) .app-shell { animation-duration: 0.6s; }
+@media (prefers-reduced-motion: reduce) { #splash *, html.booted .app-shell { animation: none !important; } }
 
 /* Settings: the same 20px gap between every card, top to bottom */
 body[data-page="settings"] .settings-wrap { display: grid; gap: 20px; }
