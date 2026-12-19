@@ -175,18 +175,17 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
         </div>`,
       bind: (root) => {
         const picker = root.querySelector("#obDays");
-        // a barbell that loads one plate per training day, on both sides
-        const plates = (n) => {
-          const side = Array.from({ length: 7 }, (_, i) => `<i class="${i < n ? "on" : ""}" style="--k:${i}"></i>`).join("");
-          return `<span class="ob-side l">${side}</span><span class="ob-pole"></span><span class="ob-side r">${side}</span>`;
-        };
+        // a barbell that loads one plate per training day, on both sides;
+        // built once, so the plates spring on and off as the days change
+        const side = Array.from({ length: 7 }, (_, i) => `<i style="--k:${i}"></i>`).join("");
+        root.querySelector("#obBar").innerHTML = `<span class="ob-side l">${side}</span><span class="ob-pole"></span><span class="ob-side r">${side}</span>`;
         const update = () => {
           const n = answers.days.size;
-          root.querySelector("#obBar").innerHTML = plates(n);
+          root.querySelectorAll(".ob-side").forEach((s) => s.querySelectorAll("i").forEach((p, i) => p.classList.toggle("on", i < n)));
           root.querySelector("#obDayLine").innerHTML = n
             ? `<strong>${n} ${n === 1 ? "day" : "days"} a week</strong> · about ${Math.round(n * 4.3)} sessions a month. Rest days won't break your streak.`
             : "Pick at least one day.";
-          // rest days get a small moon
+          // days off are marked as rest
           picker.querySelectorAll("button").forEach((b) => b.toggleAttribute("data-rest", !answers.days.has(Number(b.dataset.day))));
           root.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("on", b.dataset.preset === [...answers.days].sort((x, y) => x - y).join(",")));
           if (n) {
@@ -196,12 +195,14 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
           }
           refresh();
         };
-        dayPicker(picker, answers.days, () => {
-          update();
-          const last = picker.querySelector("button.on:focus") || picker.querySelector("button:focus");
-          last?.classList.remove("pop");
-          void last?.offsetWidth;
-          last?.classList.add("pop");
+        dayPicker(picker, answers.days, update);
+        // the day you tap gives a little bounce (Safari doesn't focus a tapped button, so go by the tap)
+        picker.addEventListener("click", (e) => {
+          const b = e.target.closest("[data-day]");
+          if (!b) return;
+          b.classList.remove("pop");
+          void b.offsetWidth;
+          b.classList.add("pop");
         });
         root.querySelector(".ob-presets").addEventListener("click", (e) => {
           const b = e.target.closest("[data-preset]");
@@ -292,6 +293,10 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
   let index = 0;
   let busy = false;
   let typingRun = 0; // bumps on every new line, so an old typewriter stops
+  let visit = 0; // bumps with every new screen, so a late auto-advance from an old one does nothing
+  let shownAt = 0;
+  // A screen ignores Continue and Back while it slides in, so a double tap can't skip a question
+  const settling = () => performance.now() - shownAt < 350;
 
   function refresh() {
     if (overlay.classList.contains("is-done")) return;
@@ -365,14 +370,16 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
 
   function show(newIndex, dir = 1) {
     index = newIndex;
+    const here = ++visit;
+    shownAt = performance.now();
     const step = steps[index];
     errorEl.textContent = "";
 
-    const old = stage.querySelector(".ob-screen");
-    if (old) {
+    // Slide out every screen that isn't already on its way out, so none is left behind
+    stage.querySelectorAll(".ob-screen:not(.leave-left):not(.leave-right)").forEach((old) => {
       old.classList.add(dir > 0 ? "leave-left" : "leave-right");
       setTimeout(() => old.remove(), 320);
-    }
+    });
 
     const screen = document.createElement("div");
     const welcome = step.chrome === false;
@@ -423,13 +430,14 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
           hop(screen.querySelector(".ob-mascot"));
           const hint = screen.querySelector(".ob-hint");
           if (hint) hint.classList.add("gone");
+          // moves on by itself, unless Continue or Back got there first
           say(screen, escapeHtml(line), { speed: 16 }).then(() => {
-            if (step.auto && steps[index] === step) setTimeout(() => next(), 650);
+            if (step.auto) setTimeout(() => visit === here && next(), 650);
           });
         } else {
           hop(screen.querySelector(".ob-mascot"));
           refresh();
-          if (step.auto) setTimeout(() => next(), 340);
+          if (step.auto) setTimeout(() => visit === here && next(), 340);
         }
       })
     );
@@ -450,7 +458,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
   }
 
   function next() {
-    if (busy) return;
+    if (busy || settling()) return;
     const step = steps[index];
     if (!step.valid()) return;
     if (overlay.classList.contains("is-talking")) typingRun++; // finish the line instantly
@@ -566,7 +574,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
   cta.addEventListener("click", () => {
     if (!overlay.classList.contains("is-done")) next();
   });
-  back.addEventListener("click", () => index > 0 && !busy && show(index - 1, -1));
+  back.addEventListener("click", () => index > 0 && !busy && !settling() && show(index - 1, -1));
   skip.addEventListener("click", () => {
     next();
   });

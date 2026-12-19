@@ -1,5 +1,5 @@
 import { $, api, escapeHtml, initShell, daysToSet, showDialog, openActionMenu, slotsFor, toast, crowdOf, notify, chime, getPref, onLive, icon, stopPush } from "/shared.js?v=32";
-import { runOnboarding } from "/onboarding.js?v=28";
+import { runOnboarding } from "/onboarding.js?v=29";
 import { initBuddies } from "/buddies.js?v=7";
 import { mascot, setMood } from "/mascot.js?v=23";
 

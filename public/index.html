@@ -40,9 +40,11 @@
       setTimeout(function () { d.classList.remove("booting"); }, 7000); // never stuck
     })(document.documentElement);
   </script>
-  <link rel="stylesheet" href="/styles.css?v=105" />
+  <!-- Fonts load on the side: a slow font site must never hold the app up -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Inter+Tight:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="/styles.css?v=106" />
   <script src="/vendor/qrcode.min.js" defer></script>
-  <script type="module" src="/student.js?v=52"></script>
+  <script type="module" src="/student.js?v=53"></script>
 </head>
 <body data-page="home">
   <!-- Launch screen: the app icon on its own colour, then its name. The phone's launch screen
