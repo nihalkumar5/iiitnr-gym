@@ -1,6 +1,6 @@
 // First-login onboarding: Rep, the mascot, asks one question at a time in a
 // speech bubble, types it out, then reacts to each answer.
-import { api, escapeHtml, icon } from "/shared.js?v=21";
+import { api, escapeHtml, icon, applyLook, dayPicker, daysToSet } from "/shared.js?v=21";
 import { mascot, setMood, hop, cloud } from "/mascot.js?v=21";
 
 const GOALS = [
@@ -11,14 +11,9 @@ const GOALS = [
   { value: "active", title: "Stay active", sub: "Keep a routine going", mood: "proud", say: "Showing up is half the work." },
 ];
 
-const EXPERIENCE = [
-  { value: "beginner", title: "Just starting", sub: "New, or under 6 months", mood: "happy", say: "Everyone starts somewhere. I've got you." },
-  { value: "intermediate", title: "Some experience", sub: "6 months to 2 years", mood: "proud", say: "Nice, you know the drill." },
-  { value: "advanced", title: "Experienced", sub: "More than 2 years", mood: "fired", say: "A veteran! Show them how it's done." },
-];
-
 const BRANCHES = ["CSE", "ECE", "DSAI"];
-const ROLL_RE = /^\d{5}[A-Z]{2,}\d{2,}$/;
+const slotLines = (slots) => (slots?.length ? slots.map((x) => `<span class="ob-slot">${escapeHtml(x)}</span>`).join("") : "Set by admin");
+const ROLL_RE = /^\d{9}$/; // like 263200113
 const REDUCED = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 const targetMood = (n) => (n <= 2 ? "sleepy" : n <= 4 ? "happy" : n <= 5 ? "fired" : n <= 6 ? "excited" : "lift");
@@ -49,14 +44,15 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     branch: BRANCHES.includes(student?.branch) ? student.branch : student?.branch || "",
     gender: student?.gender || "",
     goal: student?.goal || "",
-    experience: student?.experience || "",
-    weekly_target: student?.weekly_target || 3,
-    phone: student?.phone || "",
+    days: daysToSet(student?.training_days || "1,3,5"),
   };
 
-  const maleSlots = timing?.maleSlots?.join("  ·  ") || "Set by admin";
-  const femaleSlots = timing?.femaleSlots?.join("  ·  ") || "Set by admin";
+  const maleSlots = slotLines(timing?.maleSlots);
+  const femaleSlots = slotLines(timing?.femaleSlots);
   const hi = () => escapeHtml(firstName(answers.name));
+
+  // Google already gave us a name: only ask when it is missing
+  const hasName = answers.name.trim().length >= 2;
 
   // Each step: say() -> what Rep asks, mood, render() -> answer UI, valid(),
   // auto: advance on pick, react(value) -> [mood, line] after a pick
@@ -67,7 +63,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       cta: "Let's go",
       mood: "excited",
       say: () => `Hey ${hi()}! I'm Rep.`,
-      hint: () => `Your gym buddy at ${escapeHtml(gymName || "IIIT-NR Gym")}. Let's set you up in about 30 seconds.`,
+      hint: () => `Your gym buddy at ${escapeHtml(gymName || "IIIT-NR Gym")}. Five quick questions and your pass is ready.`,
       valid: () => true,
     },
     {
@@ -86,21 +82,19 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     {
       key: "roll",
       mood: "curious",
-      say: () => `Nice to meet you, ${hi()}! What's your roll number?`,
-      hint: () => "It's on your college ID, like 24100BTCSE042.",
-      render: () => `<input class="ob-input ob-mono ob-in" id="obRoll" type="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="24100BTCSE042" value="${escapeHtml(answers.roll_no)}" />`,
+      say: () => "What's your roll number?",
+      hint: () => "The 9 digits on your college ID, like 263200113.",
+      render: () => `<input class="ob-input ob-in" id="obRoll" type="text" inputmode="numeric" maxlength="9" autocomplete="off" placeholder="263200113" value="${escapeHtml(answers.roll_no)}" />`,
       bind: (root) => {
         const el = root.querySelector("#obRoll");
         el.addEventListener("input", () => {
-          el.value = el.value.toUpperCase().replace(/\s+/g, "");
+          el.value = el.value.replace(/\D/g, "").slice(0, 9);
           answers.roll_no = el.value;
-          const m = el.value.match(/BT(CSE|ECE|DSAI)/);
-          if (m && !answers.branch) answers.branch = m[1];
           refresh();
         });
         return el;
       },
-      valid: () => answers.roll_no.trim().length >= 5,
+      valid: () => ROLL_RE.test(answers.roll_no),
     },
     {
       key: "branch",
@@ -127,13 +121,11 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       render: () => `
         <div class="ob-stack">
           <button type="button" class="ob-opt ob-opt-hours ob-in" style="--i:0" data-field="gender" data-value="Male">
-            <span class="ob-dot male"></span>
-            <span><strong>Male hours</strong><small>${escapeHtml(maleSlots)}</small></span>
+            <span><strong>Male hours</strong><small>${maleSlots}</small></span>
             <span class="ob-check">${icon("check")}</span>
           </button>
           <button type="button" class="ob-opt ob-opt-hours ob-in" style="--i:1" data-field="gender" data-value="Female">
-            <span class="ob-dot female"></span>
-            <span><strong>Female hours</strong><small>${escapeHtml(femaleSlots)}</small></span>
+            <span><strong>Female hours</strong><small>${femaleSlots}</small></span>
             <span class="ob-check">${icon("check")}</span>
           </button>
         </div>`,
@@ -141,9 +133,34 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       valid: () => Boolean(answers.gender),
     },
     {
+      key: "target",
+      mood: () => targetMood(answers.days.size),
+      say: () => "Which days will you train?",
+      hint: () => targetLine(answers.days.size),
+      render: () => `<div class="ob-in" id="obDays"></div><p class="ob-dayline ob-in" style="--i:1" id="obDayLine"></p>`,
+      bind: (root) => {
+        const line = () => {
+          const n = answers.days.size;
+          root.querySelector("#obDayLine").innerHTML = n ? `<strong>${n}</strong> ${n === 1 ? "day" : "days"} a week. Rest days won't break your streak.` : "Pick at least one day.";
+        };
+        dayPicker(root.querySelector("#obDays"), answers.days, () => {
+          line();
+          const n = answers.days.size;
+          if (n) {
+            setMood(root.querySelector(".ob-mascot"), targetMood(n));
+            const hint = root.querySelector(".ob-hint");
+            if (hint) hint.textContent = targetLine(n);
+          }
+          refresh();
+        });
+        line();
+      },
+      valid: () => answers.days.size > 0,
+    },
+    {
       key: "goal",
       mood: "fired",
-      say: () => "What are we training for?",
+      say: () => "Last one. What are we training for?",
       hint: () => "Pick the one that matters most right now.",
       auto: true,
       render: () => `
@@ -160,82 +177,8 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       },
       valid: () => Boolean(answers.goal),
     },
-    {
-      key: "experience",
-      mood: "curious",
-      say: () => "How long have you been training?",
-      auto: true,
-      render: () => `
-        <div class="ob-stack">
-          ${EXPERIENCE.map((g, i) => `
-            <button type="button" class="ob-opt ob-in" style="--i:${i}" data-field="experience" data-value="${g.value}">
-              <span class="ob-bars" data-level="${i + 1}" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span><strong>${g.title}</strong><small>${g.sub}</small></span>
-              <span class="ob-check">${icon("check")}</span>
-            </button>`).join("")}
-        </div>`,
-      react: (v) => {
-        const g = EXPERIENCE.find((x) => x.value === v);
-        return [g.mood, g.say];
-      },
-      valid: () => Boolean(answers.experience),
-    },
-    {
-      key: "target",
-      mood: () => targetMood(answers.weekly_target),
-      say: () => "How many days a week can you show up?",
-      hint: () => targetLine(answers.weekly_target),
-      render: () => `
-        <div class="ob-target ob-in">
-          <button type="button" class="ob-step" data-delta="-1" aria-label="Fewer days">&minus;</button>
-          <div class="ob-target-num"><span id="obTarget">${answers.weekly_target}</span><small>days / week</small></div>
-          <button type="button" class="ob-step" data-delta="1" aria-label="More days">+</button>
-        </div>
-        <div class="ob-week ob-in" style="--i:1" id="obWeek">
-          ${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<span>${d}</span>`).join("")}
-        </div>`,
-      bind: (root) => {
-        const paint = (live) => {
-          root.querySelector("#obTarget").textContent = answers.weekly_target;
-          root.querySelectorAll("#obWeek span").forEach((el, i) => {
-            el.classList.toggle("on", i < answers.weekly_target);
-          });
-          if (live) {
-            setMood(root.querySelector(".ob-mascot"), targetMood(answers.weekly_target));
-            const hint = root.querySelector(".ob-hint");
-            if (hint) hint.textContent = targetLine(answers.weekly_target);
-          }
-        };
-        root.querySelectorAll(".ob-step").forEach((b) =>
-          b.addEventListener("click", () => {
-            answers.weekly_target = Math.min(7, Math.max(1, answers.weekly_target + Number(b.dataset.delta)));
-            const num = root.querySelector(".ob-target-num");
-            num.classList.remove("bump");
-            void num.offsetWidth;
-            num.classList.add("bump");
-            paint(true);
-          })
-        );
-        paint(false);
-      },
-      valid: () => true,
-    },
-    {
-      key: "phone",
-      mood: "happy",
-      say: () => "Last one! A phone number, in case staff need to reach you.",
-      hint: () => "Optional. Only staff can see it.",
-      optional: true,
-      render: () => `<input class="ob-input ob-mono ob-in" id="obPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10-digit number" value="${escapeHtml(answers.phone)}" />`,
-      bind: (root) => {
-        const el = root.querySelector("#obPhone");
-        el.addEventListener("input", () => { answers.phone = el.value.replace(/[^\d+ ]/g, ""); el.value = answers.phone; refresh(); });
-        return el;
-      },
-      valid: () => !answers.phone || answers.phone.replace(/\D/g, "").length >= 10,
-      cta: "Finish",
-    },
-  ];
+  ];  if (hasName) steps.splice(steps.findIndex((x) => x.key === "name"), 1);
+
 
   // ---------- DOM ----------
   const overlay = document.createElement("div");
@@ -270,6 +213,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
   let typingRun = 0; // bumps on every new line, so an old typewriter stops
 
   function refresh() {
+    if (overlay.classList.contains("is-done")) return;
     const step = steps[index];
     cta.disabled = !step.valid() || overlay.classList.contains("is-talking");
     cta.textContent = step.cta || "Continue";
@@ -371,7 +315,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
          </div>`
       : `<div class="ob-q">
            <p class="ob-count">${index} of ${steps.length - 1}</p>
-           ${chatHtml(step, 92)}
+           ${chatHtml(step, 112)}
            <div class="ob-body is-waiting">${step.render()}</div>
          </div>`;
     stage.appendChild(screen);
@@ -387,6 +331,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       b.addEventListener("click", () => {
         if (busy) return;
         answers[b.dataset.field] = b.dataset.value;
+        if (b.dataset.field === "gender") applyLook(b.dataset.value); // the screen changes right away
         markSelected(screen);
         if (navigator.vibrate) navigator.vibrate(8);
 
@@ -451,9 +396,7 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
           branch: answers.branch === "Other" ? "" : answers.branch,
           gender: answers.gender,
           goal: answers.goal,
-          experience: answers.experience,
-          weekly_target: answers.weekly_target,
-          phone: answers.phone.trim(),
+          training_days: [...answers.days],
           complete_onboarding: true,
         }),
       });
@@ -486,19 +429,39 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
     back.style.visibility = "hidden";
     skip.style.visibility = "hidden";
 
-    const done = { mood: "excited", hint: () => "Show your pass at the gate and I'll count every day you train." };
+    // The payoff: their own pass, real and ready to scan
+    let qr = "";
+    if (typeof window.qrcode === "function" && savedStudent?.qr_token) {
+      const code = window.qrcode(0, "M");
+      code.addData(savedStudent.qr_token);
+      code.make();
+      qr = `<img src="${code.createDataURL(6, 0)}" alt="Your gym pass QR" />`;
+    }
+    const slots = answers.gender === "Female" ? timing?.femaleSlots : timing?.maleSlots;
     const screen = document.createElement("div");
     screen.className = "ob-screen ob-done enter from-right";
     screen.innerHTML = `
       <div class="ob-burst" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="--a:${i * (360 / 14)}deg"></i>`).join("")}</div>
-      <div class="ob-welcome">${chatHtml(done, 176, true)}</div>`;
+      <div class="ob-ready">
+        <h1 class="ob-say"></h1>
+        <p class="ob-hint">Show it at the gate. I'll count every day you train.</p>
+        <div class="ob-ticket">
+          <span class="ob-mascot">${mascot("excited", { size: 168, label: "Rep, the gym mascot" })}</span>
+          <div class="ob-ticket-card">
+            <div class="ob-ticket-who"><strong>${escapeHtml(savedStudent?.name || answers.name)}</strong><span>${escapeHtml(savedStudent?.roll_no || answers.roll_no)}</span>
+              ${slots?.length ? `<small>${slots.map(escapeHtml).join("<br/>")}</small>` : ""}</div>
+            ${qr}
+          </div>
+        </div>
+      </div>`;
     stage.appendChild(screen);
     requestAnimationFrame(() => requestAnimationFrame(() => screen.classList.remove("enter")));
 
     errorEl.textContent = "";
     cta.classList.remove("loading");
-    cta.textContent = "Show my pass";
-    say(screen, `You're all set, ${hi()}!`).then(() => screen.querySelector(".ob-hint")?.classList.add("in"));
+    cta.textContent = "Let's train";
+    cta.disabled = false;
+    say(screen, "Your pass is ready!").then(() => screen.querySelector(".ob-hint")?.classList.add("in"));
     cta.onclick = () => close(savedStudent);
   }
 
@@ -522,7 +485,6 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
   });
   back.addEventListener("click", () => index > 0 && !busy && show(index - 1, -1));
   skip.addEventListener("click", () => {
-    answers.phone = "";
     next();
   });
   document.addEventListener("keydown", onKey);

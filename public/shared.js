@@ -106,22 +106,11 @@ export function renderGenderBadge(gender) {
   return `<span class="badge badge-gray">Not set</span>`;
 }
 
-export function getAdminPin() {
-  return sessionStorage.getItem("iiitnr_gym_pin") || "";
-}
-
-export function setAdminPin(pin) {
-  if (pin) sessionStorage.setItem("iiitnr_gym_pin", pin);
-  else sessionStorage.removeItem("iiitnr_gym_pin");
-}
-
 export async function api(url, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (options.body && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
-  const pin = getAdminPin();
-  if (pin) headers["x-admin-pin"] = pin;
   const res = await fetch(url, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -159,11 +148,10 @@ const NAV_BY_ROLE = {
     { href: "/progress", key: "progress", label: "Progress", short: "Progress", icon: "chart" },
     { href: "/profile", key: "profile", label: "Profile", short: "Profile", icon: "user" },
   ],
+  // A guard only lets people in: no pass, progress or profile of their own
   gatekeeper: [
     { href: "/gate", key: "gate", label: "Scan", short: "Scan", icon: "scan" },
-    { href: "/live", key: "live", label: "Live", short: "Live", icon: "activity" },
-    { href: "/?view=pass", key: "home", label: "My pass", short: "Pass", icon: "pass" },
-    { href: "/profile", key: "profile", label: "Profile", short: "Profile", icon: "user" },
+    { href: "/live", key: "live", label: "Inside", short: "Inside", icon: "users" },
   ],
   admin: [
     { href: "/admin", key: "admin", label: "Dashboard", short: "Home", icon: "chart" },
@@ -174,6 +162,66 @@ const NAV_BY_ROLE = {
     { href: "/settings", key: "settings", label: "Settings", short: "Settings", icon: "shield" },
   ],
 };
+
+// A member who trains in the women's hours gets her own colours and Rep's violet kit.
+// Remembered on the device so the page opens in the right look straight away.
+const LOOK_PAGES = new Set(["home", "progress", "profile"]);
+export function applyLook(gender) {
+  const her = gender === "Female";
+  if (her) document.documentElement.dataset.look = "her";
+  else delete document.documentElement.dataset.look;
+  try {
+    if (her) localStorage.setItem("look", "her");
+    else localStorage.removeItem("look");
+  } catch {
+    // private mode: the look just isn't remembered
+  }
+  const [from, to] = her ? ["/rep/rep-", "/rep/her-"] : ["/rep/her-", "/rep/rep-"];
+  document.querySelectorAll(".mascot-img").forEach((el) => {
+    const now = el.getAttribute("href");
+    if (now.startsWith(from)) el.setAttribute("href", now.replace(from, to));
+  });
+}
+try {
+  if (LOOK_PAGES.has(document.body?.dataset.page) && localStorage.getItem("look") === "her") document.documentElement.dataset.look = "her";
+} catch {
+  // private mode
+}
+
+// Seven toggles, Monday first. `picked` is a Set of 1..7 and is changed in place.
+export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export function dayPicker(root, picked, onChange) {
+  root.classList.add("days");
+  root.setAttribute("role", "group");
+  root.setAttribute("aria-label", "Gym days");
+  const paint = () =>
+    root.querySelectorAll("button").forEach((b) => {
+      const on = picked.has(Number(b.dataset.day));
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+    });
+  root.innerHTML = DAY_NAMES.map((d, i) => `<button type="button" data-day="${i + 1}" aria-label="${d}"><b>${d[0]}</b><small>${d.slice(0, 3)}</small></button>`).join("");
+  root.onclick = (e) => {
+    const b = e.target.closest("[data-day]");
+    if (!b) return;
+    const n = Number(b.dataset.day);
+    if (picked.has(n)) picked.delete(n);
+    else picked.add(n);
+    paint();
+    onChange?.(picked);
+  };
+  paint();
+}
+export const daysToSet = (text) => new Set(String(text || "").split(",").filter(Boolean).map(Number));
+
+// Flat colours for initials, picked from the name so a person keeps theirs
+const HUES = ["#cbf266", "#9aaaff", "#ffc3e6", "#ffcfa3", "#9df5b4", "#ffe08a"];
+export function face(name) {
+  let n = 0;
+  for (const ch of String(name)) n = (n * 31 + ch.codePointAt(0)) >>> 0;
+  return `<span class="who-face" style="background:${HUES[n % HUES.length]}" aria-hidden="true">${escapeHtml(initials(name))}</span>`;
+}
+export const fmtSpan = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min || 0}m`);
 
 export function roleOf(authData) {
   return authData?.isAdmin
@@ -195,13 +243,6 @@ function renderNavForRole(activeKey, authData) {
   let linksHtml = items.map((i) => link(i, "nav-item", i.label)).join("");
   let mobileHtml = items.filter((i) => i.mobile !== false).map((i) => link(i, "mobile-tab", i.short)).join("");
 
-  if (role === "guest" || role === "student") {
-    const isActive = ["admin", "members", "settings"].includes(activeKey);
-    linksHtml += `<a href="/admin" class="nav-item nav-staff ${isActive ? "active" : ""}">${icon("lock", "ico-sm")}<span>Staff sign-in</span></a>`;
-    if (role === "guest") {
-      mobileHtml += `<a href="/admin" class="mobile-tab ${isActive ? "active" : ""}">${icon("lock")}<span>Staff</span></a>`;
-    }
-  }
   const label = document.querySelector(".sidebar .nav-label");
   if (label) label.textContent = role === "admin" ? "Admin" : role === "gatekeeper" ? "Front desk" : "Menu";
 
@@ -214,6 +255,7 @@ function fillAccountMenu(authData) {
   if (!wrap || !authData?.user) return;
   const name = authData.student?.name || authData.user.name || authData.user.email;
   const ini = initials(name);
+  if (roleOf(authData) === "gatekeeper") wrap.querySelectorAll(".account-menu a").forEach((a) => a.remove());
   if ($("accountAvatar")) $("accountAvatar").textContent = ini;
   if ($("accountAvatarLg")) $("accountAvatarLg").textContent = ini;
   if ($("accountName")) $("accountName").textContent = name;
@@ -316,7 +358,9 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
     try {
       const authData = await api("/api/auth/me");
       renderNavForRole(activeKey, authData);
+      if (roleOf(authData) === "gatekeeper" && LOOK_PAGES.has(activeKey)) return window.location.replace("/gate");
       fillAccountMenu(authData);
+      if (LOOK_PAGES.has(activeKey)) applyLook(authData?.student?.gender);
       if (onAuthReady) onAuthReady(authData);
     } catch (err) {
       console.error(err);

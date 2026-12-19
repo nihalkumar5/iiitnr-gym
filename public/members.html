@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="theme-color" content="#fffdf6" />
+  <meta name="theme-color" content="#fffaf8" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Members</title>
-  <link rel="stylesheet" href="/styles.css?v=22" />
-  <script type="module" src="/admin.js?v=21"></script>
+  <link rel="stylesheet" href="/styles.css?v=24" />
+  <script type="module" src="/admin.js?v=22"></script>
 </head>
 <body data-page="members">
   <div class="app-shell">
@@ -51,11 +51,10 @@
 
       <header class="page-header no-print">
         <div>
-          <div class="eyebrow">Manage</div>
           <h2>Members</h2>
-          <p>Roles, access and passes for everyone registered.</p>
+          <p>Everyone who can come in</p><button type="button" id="addToggle" class="hdr-act is-dark">+ Add</button>
         </div>
-        <div class="header-actions"><a href="#add" class="btn btn-primary btn-sm add-member-btn">+ Add member</a><button id="adminLockBtn" class="btn btn-ghost btn-sm hidden"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Lock</span></button><div id="authUserPill" class="account hidden">
+        <div class="header-actions"><div id="authUserPill" class="account hidden">
           <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
             <span id="accountAvatar" class="account-avatar">U</span>
           </button>
@@ -73,100 +72,51 @@
       </header>
 
       <main class="container">
-        <div id="adminLockBox" class="card admin-lock">
-          <div class="lock-icon"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
-          <h2>Staff sign-in</h2>
-          <p class="muted-note mt-8">Enter the admin PIN to manage members and settings.</p>
-          <form id="adminUnlockForm" class="inline-form mt-24">
-            <input type="password" id="adminPinInput" class="search-pill mono" placeholder="PIN" inputmode="numeric" autocomplete="current-password" required />
-            <button type="submit" class="btn btn-primary">Unlock</button>
-          </form>
-          <div id="adminUnlockError" class="error-text hidden"></div>
+        <div id="adminLockBox" class="card admin-lock center hidden">
+          <div class="lock-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <h2>Admins only</h2>
+          <p id="lockText" class="muted-note mt-8">Sign in with the Google account that has admin access.</p>
+          <div class="btn-group mt-24" style="justify-content:center;"><a href="/" class="btn btn-primary btn-sm">Go to sign in</a></div>
         </div>
 
-        <div id="adminDashboard" class="hidden">
-          <div class="card flush">
-            <div class="card-head wrap">
-              <div>
-                <h3>All members</h3>
-                <p class="card-sub">Change a role, ban access, or open someone&rsquo;s pass</p>
-              </div>
-              <div class="search-wrap sm" style="max-width:280px">
-                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input type="text" id="adminStudentSearch" class="search-pill" placeholder="Search name or roll" />
-              </div>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Member</th>
-                    <th>Branch</th>
-                    <th>Gender</th>
-                    <th>Role</th>
-                    <th>Visits</th>
-                    <th>Status</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody id="adminStudentsBody">
-                  <tr><td colspan="7" class="empty-cell">Loading&hellip;</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div id="add" class="members-add mt-16">
-            <div class="card">
-              <div class="card-head">
-                <div>
-                  <h3>Add a member</h3>
-                  <p class="card-sub">They can sign in right away with their college email</p>
-                </div>
-              </div>
-              <form id="adminAddStudentForm" class="stack-form">
-                <label>Full name
-                  <input type="text" name="name" placeholder="Aarav Sharma" required />
+        <div id="adminDashboard" class="mb hidden">
+          <section id="add" class="fl-card mb-add hidden">
+            <div class="mb-addhead"><h3>Add a member</h3><button type="button" id="addClose" aria-label="Close">Close</button></div>
+            <p id="addNote" class="fl-formsub">They can sign in right away with their college email.</p>
+            <form id="adminAddStudentForm" class="stack-form">
+              <label class="mb-role">Who are you adding?
+                  <select name="role"><option value="student">Student</option><option value="gatekeeper">Gatekeeper</option><option value="admin">Admin</option></select>
+              </label>
+              <label>Full name
+                <input type="text" name="name" placeholder="Aarav Sharma" required />
+              </label>
+              <div class="form-row for-student">
+                <label>Roll number
+                  <input type="text" name="roll_no" placeholder="263200113" inputmode="numeric" required />
                 </label>
-                <div class="form-row">
-                  <label>Roll number
-                    <input type="text" name="roll_no" class="mono" placeholder="24100BTCSE042" required />
-                  </label>
-                  <label>Branch
-                    <input type="text" name="branch" placeholder="CSE, ECE or DSAI" />
-                  </label>
-                </div>
-                <div class="form-row">
-                  <label>Gender
-                    <select name="gender" required>
-                      <option value="">Choose</option>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                    </select>
-                  </label>
-                  <label>Role
-                    <select name="role">
-                      <option value="student">Student</option>
-                      <option value="gatekeeper">Gatekeeper</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  </label>
-                </div>
-                <div class="form-row">
-                  <label>College email
-                    <input type="email" name="email" placeholder="name@iiitnr.edu.in" required />
-                    <span class="field-hint">They sign in with Google using this email.</span>
-                  </label>
-                  <label><span class="label-row">Phone <span class="opt">optional</span></span>
-                    <input type="tel" name="phone" placeholder="10-digit number" />
-                  </label>
-                </div>
-                <button type="submit" class="btn btn-primary btn-sm">Add member</button>
-                <div id="adminAddMsg" class="hidden"></div>
-              </form>
-            </div>
+                <label>Branch
+                  <input type="text" name="branch" placeholder="CSE, ECE or DSAI" />
+                </label>
+              </div>
+              <label><span id="addEmailLabel">College email</span>
+                <input type="email" name="email" placeholder="name@iiitnr.edu.in" required />
+              </label>
+              <div class="for-student">
+                <label>Gym hours
+                  <select name="gender" required><option value="">Choose</option><option value="Male">Male</option><option value="Female">Female</option></select>
+                </label>
+              </div>
+              <label class="for-student"><span class="label-row">Phone <span class="opt">optional</span></span>
+                <input type="tel" name="phone" placeholder="10-digit number" />
+              </label>
+              <button type="submit" class="btn btn-primary btn-block">Add member</button>
+              <div id="adminAddMsg" class="hidden"></div>
+            </form>
+          </section>
 
-          </div>
+          <input type="search" id="adminStudentSearch" class="lv-search" placeholder="Search name or roll number" aria-label="Search name or roll number" />
+          <div id="memberFilters" class="chips" role="group" aria-label="Show"></div>
+          <ul id="memberList" class="mb-list"></ul>
         </div>
       </main>
     </div>

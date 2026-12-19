@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="theme-color" content="#fffdf6" />
+  <meta name="theme-color" content="#fffaf8" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Progress</title>
-  <link rel="stylesheet" href="/styles.css?v=22" />
-  <script type="module" src="/progress.js?v=21"></script>
+  <link rel="stylesheet" href="/styles.css?v=23" />
+  <script type="module" src="/progress.js?v=22"></script>
 </head>
 <body data-page="progress">
   <div class="app-shell">
@@ -51,9 +51,9 @@
 
       <header class="page-header no-print">
         <div>
-          <div class="eyebrow">Your training</div>
+          <div class="eyebrow"><span id="prGoal">Your training</span></div>
           <h2>Progress</h2>
-          <p>Every day you check in at the gym counts toward your streak.</p>
+          <p>Your training</p>
         </div>
         <div class="header-actions"><div id="authUserPill" class="account hidden">
           <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
@@ -81,32 +81,27 @@
         </div>
 
         <div id="progressContent" class="progress-wrap hidden">
-          <section class="streak-hero">
-            <div class="streak-main">
-              <span id="prMascot" class="streak-mascot"></span>
-              <div>
-                <div class="streak-num"><span id="prStreak">0</span></div>
-                <p id="prStreakLabel" class="streak-label">day streak</p>
-              </div>
-            </div>
-            <div class="week-ring" aria-label="This week">
-              <svg viewBox="0 0 120 120" aria-hidden="true">
-                <circle class="ring-bg" cx="60" cy="60" r="50" />
-                <circle class="ring-fg" id="prWeekRing" cx="60" cy="60" r="50" />
-              </svg>
-              <div class="week-ring-text"><strong id="prWeekText">0/3</strong><span>this week</span></div>
-            </div>
-            <div id="prWeekDots" class="wk-dots wk-dots-dark"></div>
+          <section class="fl-hero fl-streakcard">
+            <svg class="fl-flower" viewBox="0 0 200 200" aria-hidden="true"><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(0 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(45 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(90 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(135 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(180 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(225 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(270 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(315 100 100)"/></svg>
+            <div class="fl-streaknum"><span id="prStreak">0</span></div>
+            <p id="prStreakLabel" class="fl-streaklabel">day streak</p>
+            <span id="prMascot" class="fl-rep"></span>
           </section>
 
-          <div class="pr-stats">
-            <div class="pr-stat"><span class="pr-stat-k">Days trained</span><strong id="prTotalDays">0</strong></div>
-            <div class="pr-stat"><span class="pr-stat-k">Time in gym</span><strong id="prTotalTime">0h</strong></div>
-            <div class="pr-stat"><span class="pr-stat-k">Avg session</span><strong id="prAvg">0m</strong></div>
-            <div class="pr-stat"><span class="pr-stat-k">Best streak</span><strong id="prBest">0</strong></div>
+          <section class="fl-week-card" aria-label="This week">
+            <p class="fl-wk-line"><strong id="prWeekText">0</strong> <span id="prWeekOf">of 3 days this week</span></p>
+            <div class="fl-bar big"><div id="prWeekBar" style="width:0%"></div></div>
+            <div id="prWeekDots" class="wk-dots"></div>
+          </section>
+
+          <div class="fl-stats">
+            <div class="fl-tile"><span class="hex pink" aria-hidden="true"><svg viewBox="0 0 48 48"><path class="hex-bg" d="M24 5 40 14.500V33.500L24 43 8 33.500V14.500Z"/><g class="hex-i"><rect x="15.500" y="17" width="17" height="15" rx="3"/><path d="M15.500 22h17M20 14.500v4M28 14.500v4M21 27l2 2 4-4"/></g></svg></span><strong id="prTotalDays" class="fl-num">0</strong><span class="fl-k">Days trained</span></div>
+            <div class="fl-tile"><span class="hex blue" aria-hidden="true"><svg viewBox="0 0 48 48"><path class="hex-bg" d="M24 5 40 14.500V33.500L24 43 8 33.500V14.500Z"/><g class="hex-i"><circle cx="24" cy="24" r="8.500"/><path d="M24 19v5l3.500 2"/></g></svg></span><strong id="prTotalTime" class="fl-num">0m</strong><span class="fl-k">Time in gym</span></div>
+            <div class="fl-tile"><span class="hex lime" aria-hidden="true"><svg viewBox="0 0 48 48"><path class="hex-bg" d="M24 5 40 14.500V33.500L24 43 8 33.500V14.500Z"/><g class="hex-i"><path d="M14 26v-4M17.500 29v-10M30.500 29v-10M34 26v-4M17.500 24h13"/></g></svg></span><strong id="prAvg" class="fl-num">0m</strong><span class="fl-k">Average session</span></div>
+            <div class="fl-tile"><span class="hex mint" aria-hidden="true"><svg viewBox="0 0 48 48"><path class="hex-bg" d="M24 5 40 14.500V33.500L24 43 8 33.500V14.500Z"/><g class="hex-i"><path d="M24 14.500c.4 2.700 2.500 4.100 3.800 5.900a6.200 6.200 0 1 1-9.700 1.700c.3 1.300 1 2.200 2 2.700-.2-4 1.600-7.500 3.900-10.300z"/></g></svg></span><strong id="prBest" class="fl-num">0 days</strong><span class="fl-k">Best streak</span></div>
           </div>
 
-          <section class="card cal-card">
+          <section class="fl-card cal-card">
             <div class="cal-head">
               <div>
                 <h3 id="calTitle">Month</h3>
@@ -122,8 +117,8 @@
             <div class="cal-legend"><span><i class="lg-on"></i>Trained</span><span><i class="lg-today"></i>Today</span></div>
           </section>
 
-          <section class="card flush">
-            <div class="card-head"><div><h3>Recent sessions</h3><p class="card-sub">Your last few check-ins</p></div></div>
+          <section class="fl-sessions">
+            <div class="fl-head"><h3>Recent sessions</h3></div>
             <ul id="recentList" class="session-list"><li class="session-empty">No sessions yet.</li></ul>
           </section>
         </div>

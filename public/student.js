@@ -1,4 +1,4 @@
-import { $, api, escapeHtml, initShell } from "/shared.js?v=21";
+import { $, api, escapeHtml, initShell, daysToSet } from "/shared.js?v=21";
 import { runOnboarding } from "/onboarding.js?v=21";
 import { mascot, setMood } from "/mascot.js?v=21";
 
@@ -45,8 +45,8 @@ function renderHeader() {
   if (state.authUser) {
     const h = now.getHours();
     const greet = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-    $("homeTitle").textContent = `Hi, ${name.split(/\s+/)[0] || "there"}`;
-    $("homeSub").textContent = `${greet}. Here's your gym today.`;
+    $("homeTitle").textContent = `Hello, ${name.split(/\s+/)[0] || "there"}`;
+    $("homeSub").textContent = greet;
   } else {
     $("homeTitle").textContent = "Welcome";
     $("homeSub").textContent = "Sign in to get your gym pass and track your training.";
@@ -70,88 +70,184 @@ function renderStatus() {
   let sub;
   if (t.activeSession === "Closed") {
     const next = nextOpening(allSlots, nowMin);
-    title = "The gym is closed";
-    sub = next ? `Opens ${next.today ? "today" : "tomorrow"} at ${next.slot.startLabel}` : "No hours set yet";
+    title = next ? `Opens at ${next.slot.startLabel}` : "Closed for now";
+    sub = next ? (next.today ? "Later today" : "Tomorrow morning") : "No hours set yet";
     dot.classList.add("closed");
   } else if (!gender || t.activeSession === "Mixed" || t.activeSession === gender || !t.enforceGenderTiming) {
-    title = gender ? "Open for you now" : t.activeSession === "Mixed" ? "Open to everyone" : `Open · ${t.activeSession} hours`;
-    sub = `Until ${endOf(t.activeRange)}`;
+    title = `Open till ${endOf(t.activeRange)}`;
+    sub = gender ? "It's your hours right now" : t.activeSession === "Mixed" ? "Open to everyone" : `${t.activeSession} hours`;
     dot.classList.add("open");
   } else {
-    title = `${t.activeSession} hours right now`;
-    sub = `Until ${endOf(t.activeRange)}`;
+    title = `${t.activeSession} hours`;
+    sub = `Until ${endOf(t.activeRange)}. Yours come next.`;
     dot.classList.add("other");
   }
+  // Not their turn: what matters is when it is
+  if (gender && !dot.classList.contains("open")) {
+    const own = nextOpening(gender === "Female" ? t.femaleSlots : t.maleSlots, nowMin);
+    if (own && !own.now) title = `${own.today ? "Yours" : "Back"} at ${own.slot.startLabel}`;
+  }
+  // Inside: the clock matters more than the opening hours
+  if (state.inside && state.insideSince) {
+    const mins = Math.max(0, Math.round((Date.now() - new Date(state.insideSince.replace(" ", "T"))) / 60000));
+    title = mins < 1 ? "Just in" : `${fmtSpan(mins)} in`;
+    dot.className = "status-dot open";
+  }
+  $("showPassBtn").querySelector("span").textContent = state.inside ? "Show pass to leave" : "Show my pass";
   const pctNow = (snap.insideCount || 0) / (snap.maxCapacity || 40);
   const mood = dot.classList.contains("open") ? (pctNow >= 0.75 ? "curious" : "happy") : "sleepy";
-  const slot = $("hsMascot");
-  if (slot && !slot.firstElementChild) slot.innerHTML = mascot(mood, { size: 58 });
-  else setMood(slot, mood);
-  $("hsTitle").textContent = title;
-  $("hsSub").textContent = sub;
+  setHeroRep(mood);
+  $("hsPill").textContent = state.inside ? "You're inside" : dot.classList.contains("open") ? "Open now" : dot.classList.contains("closed") ? "Closed" : gender ? `${t.activeSession} hours now` : "Not your hours";
+  // keep "9:00 AM" on one line
+  $("hsTitle").textContent = title.replace(/ (AM|PM)/, "\u00a0$1");
 
   const inside = snap.insideCount || 0;
   const cap = snap.maxCapacity || 40;
   const pct = Math.min(100, Math.round((inside / cap) * 100));
   $("hsInside").textContent = inside;
-  $("hsCap").textContent = `of ${cap} inside`;
-  $("hsBar").style.width = `${pct}%`;
-  $("hsCrowd").textContent = inside >= cap ? "Full" : pct >= 75 ? "Busy" : pct >= 40 ? "Moderate" : "Quiet";
+  $("hsCap").textContent = `of ${cap}`;
+  const crowd = inside >= cap ? "Full" : pct >= 75 ? "Busy" : pct >= 40 ? "Filling up" : "Quiet";
+  $("hsCrowd").textContent = inside >= cap ? "Full right now" : `${crowd}, ${cap - inside} spots free`;
 
   // Only the member's own hours once we know them; both sets for guests
   const yours = $("hsYours");
   const guestHours = $("guestHours");
   if (gender) {
     const slots = gender === "Male" ? t.maleSlots : t.femaleSlots;
-    $("hsYourSlots").innerHTML = slots.length ? slots.map(escapeHtml).join("<br/>") : "Not set yet";
     const note = $("hsYourNote");
     const next = nextOpening(slots, nowMin);
-    note.classList.toggle("on", Boolean(next?.now));
+    const onNow = Boolean(next?.now) && canEnterNow(t, gender);
+    note.classList.toggle("on", onNow);
     note.textContent = !next
-      ? ""
+      ? "Not set yet"
+      : onNow
+      ? `${fmtSpan(next.slot.end - nowMin)} left`
       : next.now
-      ? "On now"
-      : `Next ${next.today ? "" : "tomorrow "}${next.slot.startLabel}`;
+      ? "Not open right now"
+      : next.today
+      ? `Starts in ${fmtSpan(next.slot.start - nowMin)}`
+      : `Back tomorrow, ${next.slot.startLabel}`;
+    $("hsYourSlots").innerHTML = dayTrack(slots, nowMin);
     yours.classList.remove("hidden");
     guestHours.classList.add("hidden");
   } else {
     yours.classList.add("hidden");
     guestHours.classList.remove("hidden");
   }
+  if (!gender && !state.poking) say(sub);
   renderTip({ gender, t, nowMin, busy: pct >= 75 });
 }
 
-// Rep tells the member what to do right now, based on hours, crowd and today's visit
-function renderTip({ gender, t, nowMin, busy }) {
-  const box = $("repTip");
-  if (!box) return;
-  if (!state.currentPassStudent || !gender || document.body.classList.contains("is-landing")) {
-    box.classList.add("hidden");
-    return;
+// "95" -> "1h 35m"
+function fmtSpan(min) {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+}
+
+// The member's slots drawn on a line that runs through the day, with "now" on it
+function dayTrack(labels, nowMin) {
+  const slots = labels.map(parseSlot).filter((x) => x.start != null && x.end != null).sort((a, b) => a.start - b.start);
+  if (!slots.length) return "";
+  const from = Math.min(slots[0].start - 60, 6 * 60);
+  const to = Math.max(slots[slots.length - 1].end + 60, 22 * 60);
+  const at = (m) => ((Math.min(Math.max(m, from), to) - from) / (to - from)) * 100;
+  const short = (l) => l.replace(":00", "");
+  const bars = slots
+    .map((x) => {
+      const live = nowMin >= x.start && nowMin < x.end;
+      const gone = nowMin >= x.end;
+      const mid = at((x.start + x.end) / 2);
+      const side = mid < 25 ? "start" : mid > 75 ? "end" : "mid";
+      return `<span class="day-slot ${live ? "live" : ""} ${gone ? "gone" : ""}" style="left:${at(x.start)}%;width:${at(x.end) - at(x.start)}%"></span>
+        <span class="day-label ${side} ${gone ? "gone" : ""}" style="${side === "end" ? `right:${100 - at(x.end)}%` : side === "start" ? `left:${at(x.start)}%` : `left:${mid}%`}">${escapeHtml(short(x.startLabel))} – ${escapeHtml(short(x.endLabel))}</span>`;
+    })
+    .join("");
+  return `<span class="day-line"></span>${bars}<span class="day-now" style="left:${at(nowMin)}%"><i>Now</i></span>`;
+}
+
+// One plate goes on each side of the bar for every day trained this week
+const PLATES = ["#ff7a1a", "#4f63f2", "#ff7fc8", "#ffbf1f", "#1fae66", "#8a6bff", "#ff5a5f"];
+function barbell(done, goal) {
+  const n = Math.max(goal, done, 1);
+  const w = Math.min(19, 86 / n);
+  let plates = "";
+  for (let i = 0; i < n; i++) {
+    const h = 84 - i * Math.min(9, 40 / n);
+    const on = i < done;
+    const paint = on ? `fill="${PLATES[i % PLATES.length]}"` : `fill="#fff" fill-opacity=".35" stroke="#1c1917" stroke-opacity=".35" stroke-width="1.6" stroke-dasharray="4 4"`;
+    for (const x of [100 - (i + 1) * w, 220 + i * w]) {
+      plates += `<rect class="${on ? "plate on" : "plate"}" style="--i:${i}" x="${x + 1}" y="${50 - h / 2}" width="${w - 2}" height="${h}" rx="5" ${paint}/>`;
+    }
   }
-  const slots = gender === "Female" ? t.femaleSlots : t.maleSlots;
-  const next = nextOpening(slots, nowMin);
-  const when = next ? `${next.today ? "today" : "tomorrow"} at ${next.slot.startLabel}` : "";
-  let mood;
-  let line;
-  if (state.trainedToday) {
-    mood = "proud";
-    line = state.streak > 1 ? `${state.streak}-day streak! Great work today. Rest up and come back strong.` : "You trained today. That's how a streak starts!";
-  } else if (next?.now) {
-    mood = busy ? "curious" : "fired";
-    line = busy ? "It's your hours, but it's busy right now. Maybe give it 20 minutes?" : "It's your hours and the gym is quiet. Perfect time to go!";
-  } else if (t.activeSession === "Closed") {
-    mood = "sleepy";
-    line = when ? `The gym's closed. Your next session is ${when}.` : "The gym's closed right now.";
-  } else {
-    mood = "happy";
-    line = when ? `Not your slot right now. Yours starts ${when}.` : "Not your slot right now.";
-  }
-  const slot = $("repTipMascot");
-  if (!slot.firstElementChild) slot.innerHTML = mascot(mood, { size: 78 });
+  return `<svg viewBox="0 0 320 100" aria-hidden="true"><rect x="2" y="46" width="316" height="8" rx="4" fill="#1c1917"/><rect x="101" y="39" width="7" height="22" rx="3" fill="#1c1917"/><rect x="212" y="39" width="7" height="22" rx="3" fill="#1c1917"/>${plates}</svg>`;
+}
+
+function setHeroRep(mood) {
+  const slot = $("hsMascot");
+  state.heroMood = mood;
+  if (state.poking) return;
+  if (!slot.firstElementChild) slot.innerHTML = mascot(mood, { size: 200 });
   else setMood(slot, mood);
-  $("repTipText").textContent = line;
-  box.classList.remove("hidden");
+}
+
+// Tap Rep and he shows off a little
+const POKES = [
+  ["excited", "Hey! That tickles."],
+  ["proud", "Look at this arm."],
+  ["lift", "One more rep!"],
+  ["curious", "Did you stretch today?"],
+];
+let pokeAt = 0;
+let pokeTimer;
+$("hsMascot").addEventListener("click", () => {
+  const [mood, line] = POKES[pokeAt++ % POKES.length];
+  state.poking = true;
+  setMood($("hsMascot"), mood);
+  say(line);
+  clearTimeout(pokeTimer);
+  pokeTimer = setTimeout(() => {
+    state.poking = false;
+    renderStatus();
+  }, 2600);
+});
+
+function say(line) {
+  const b = $("hsSub");
+  if (b.textContent === line) return;
+  b.textContent = line;
+  b.classList.remove("pop");
+  void b.offsetWidth;
+  b.classList.add("pop");
+}
+
+// The gym's live session decides whether a member can go in, not just the clock
+function canEnterNow(t, gender) {
+  return t.activeSession !== "Closed" && (!t.enforceGenderTiming || t.activeSession === "Mixed" || t.activeSession === gender);
+}
+
+function renderTip({ gender, t, nowMin, busy }) {
+  if (!state.currentPassStudent || !gender || state.poking) return;
+  const next = nextOpening(gender === "Female" ? t.femaleSlots : t.maleSlots, nowMin);
+  const free = (state.snap.maxCapacity || 40) - (state.snap.insideCount || 0);
+  if (state.inside) {
+    setHeroRep("lift");
+    say("Scan out when you leave");
+  } else if (state.trainedToday) {
+    setHeroRep("proud");
+    say(state.streak > 1 ? `${state.streak}-day streak. Beast!` : "You showed up today. Nice!");
+  } else if (next?.now && canEnterNow(t, gender)) {
+    setHeroRep(busy ? "curious" : "fired");
+    const myDay = state.plan?.size && state.plan.has(new Date().getDay() || 7);
+    const rest = state.plan?.size && !myDay;
+    say(free <= 0 ? "It's full. Give it a bit." : rest ? "Rest day. Or a bonus one?" : myDay && !busy ? "It's your day. Let's go!" : busy ? `Only ${free} spots left. Quick!` : "It's quiet. Let's go!");
+  } else if (t.activeSession === "Closed") {
+    setHeroRep("sleepy");
+    say(next ? `Zzz... wake me at ${next.slot.startLabel.replace(":00", "")}` : "Zzz...");
+  } else {
+    setHeroRep("happy");
+    say(next && !next.now && next.today ? `${fmtSpan(next.slot.start - nowMin)} to go!` : "Rest up till then");
+  }
 }
 
 function renderSchedule(timing) {
@@ -213,6 +309,40 @@ document.addEventListener("keydown", (e) => {
 });
 $("showPassBtn").addEventListener("click", openPassSheet);
 
+// The gate just scanned their pass: make the moment theirs
+let cheerTimer;
+function celebrate(entered, { done, target, streak, minutes }) {
+  closePassSheet();
+  document.querySelector(".verdict")?.remove();
+  const el = document.createElement("div");
+  el.className = `verdict mine ${entered ? "entry" : "exit"}`;
+  el.setAttribute("role", "status");
+  el.style.setProperty("--hold", "4500ms");
+  const first = escapeHtml((state.currentPassStudent?.name || "").split(/\s+/)[0]);
+  const left = target - done;
+  el.innerHTML = `
+    <div class="vd-top"><strong>${entered ? "You're in!" : "Nice work!"}</strong></div>
+    <div class="vd-rep" aria-hidden="true">${mascot(entered ? "fired" : "proud", { size: 270 })}</div>
+    <div class="vd-who">
+      <h2>${entered ? `Go get it, ${first}` : minutes > 0 ? `${fmtSpan(minutes)} done` : "That was quick"}</h2>
+      <p class="vd-note">${entered ? (left > 0 ? `Day ${done} of ${target} this week` : "Weekly goal done. This one's a bonus!") : streak > 1 ? `${streak}-day streak and counting` : "Your streak starts here"}</p>
+    </div>
+    <div class="vd-actions"><button type="button" class="vd-next">${entered ? "Let's go" : "See you soon"}</button></div>`;
+  document.body.appendChild(el);
+  const bye = () => {
+    clearTimeout(cheerTimer);
+    el.remove();
+  };
+  el.querySelector("button").addEventListener("click", bye);
+  clearTimeout(cheerTimer);
+  cheerTimer = setTimeout(bye, 4500);
+  navigator.vibrate?.(entered ? [30, 50, 60] : 40);
+}
+// Back from another app: catch up with anything that happened at the gate
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.currentPassStudent && state.authUser) loadWeekSummary();
+});
+
 let gymName = "IIIT-NR Gym";
 let onboardingOpen = false;
 
@@ -228,6 +358,8 @@ async function loadWeekSummary() {
     const today = new Date();
     const monday = new Date(today);
     monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    const plan = daysToSet(s.trainingDays);
+    state.plan = plan;
     const pad = (n) => String(n).padStart(2, "0");
     const dots = ["M", "T", "W", "T", "F", "S", "S"]
       .map((label, i) => {
@@ -235,15 +367,24 @@ async function loadWeekSummary() {
         d.setDate(monday.getDate() + i);
         const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
         const isToday = d.toDateString() === today.toDateString();
-        return `<span class="wk-dot ${trained.has(key) ? "on" : ""} ${isToday ? "today" : ""}">${label}</span>`;
+        return `<span class="wk-dot ${trained.has(key) ? "on" : ""} ${isToday ? "today" : ""} ${plan.size && !plan.has(i + 1) ? "rest" : ""}">${label}</span>`;
       })
       .join("");
-    $("weekSummaryText").innerHTML = `<strong>${done}</strong> of ${target} days this week`;
-    $("weekSummaryStreak").textContent = s.currentStreak
-      ? `${s.currentStreak}-day streak`
-      : "Start a streak today";
+    const left = Math.max(0, target - done);
+    $("weekLine").innerHTML = `<strong>${done}</strong> of ${target} days`;
+    $("weekSummaryText").textContent = left ? `${left} more ${left === 1 ? "plate" : "plates"} to load` : "Bar fully loaded!";
+    $("weekBarbell").innerHTML = barbell(done, target);
+    $("hsStreak").textContent = s.currentStreak;
+    $("hsStreakUnit").textContent = s.currentStreak === 1 ? "day" : "days";
+    $("weekSummaryStreak").textContent = s.currentStreak ? `Best so far: ${s.longestStreak}` : "Start one today";
+    $("duoSip").innerHTML = mascot(s.currentStreak ? "cheer" : "happy", { size: 118, who: "sip" });
+    $("streakTile").classList.remove("hidden");
     $("weekSummaryDots").innerHTML = dots;
     box.classList.remove("hidden");
+    const was = state.inside;
+    state.inside = Boolean(s.isInside);
+    state.insideSince = a.recent.find((v) => !v.exit_time)?.entry_time || "";
+    if (was !== undefined && was !== state.inside) celebrate(state.inside, { done, target, streak: s.currentStreak, minutes: a.recent[0]?.duration_minutes });
     state.streak = s.currentStreak;
     state.trainedToday = trained.has(`${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`);
     renderStatus();
@@ -275,7 +416,6 @@ async function maybeOnboard(data) {
         showPassCard(saved);
         renderHeader();
         renderStatus();
-        openPassSheet();
       }
       loadWeekSummary();
     },
@@ -283,12 +423,23 @@ async function maybeOnboard(data) {
 }
 
 const presetRollParam = new URLSearchParams(window.location.search).get("roll");
-if ($("loginMascot")) $("loginMascot").innerHTML = mascot("excited", { size: 220, label: "Rep, the gym mascot" });
+$("duoDisk").innerHTML = mascot("happy", { size: 124, who: "disk" });
+$("weekTwins").innerHTML = mascot("happy", { size: 112, who: "twins" });
+// Keep "time left" and the now marker honest while the page stays open
+setInterval(renderStatus, 60000);
+if ($("loginMascot")) {
+  $("loginMascot").innerHTML =
+    mascot("happy", { size: 136, who: "disk" }) +
+    mascot("happy", { size: 136, who: "sip" }) +
+    mascot("excited", { size: 190, label: "Rep the kettlebell, with his gym friends" });
+}
 
 initShell("home", (snap) => {
   gymName = snap.gymName;
   state.snap = snap;
-  $("passGymName").textContent = snap.gymName.toUpperCase();
+  $("passGymName").textContent = snap.gymName;
+  // Their pass is up and something changed at the gate: it may be them
+  if ($("passSheet").classList.contains("open")) loadWeekSummary();
   if (snap.timing) renderSchedule(snap.timing);
   renderHeader();
 });
@@ -332,6 +483,11 @@ function showPassCard(student, isInside = false) {
     badge.className = "badge badge-green";
     badge.textContent = "Active";
   }
+
+  // Rep stands behind the QR and reacts to whether the gate will let them in
+  const passMood = student.is_banned ? "sad" : badge.classList.contains("badge-amber") ? "sleepy" : "excited";
+  const rep = $("passMascot");
+  if (rep.firstElementChild?.dataset.mood !== passMood) rep.innerHTML = mascot(passMood, { size: 140 });
 
   const qrBox = $("passQrBox");
   qrBox.innerHTML = "";
@@ -383,7 +539,8 @@ async function completeFirebaseLogin(fbUser, auth, authMod) {
   }
 }
 
-async function signInWithCollegeGoogle() {
+// Staff may use any Google account; students only see college ones in the picker
+async function signInWithCollegeGoogle({ staff = false } = {}) {
   const banner = $("authErrorBanner");
   const btn = $("googleLoginBtn");
   const btnText = $("googleLoginBtnText");
@@ -394,10 +551,8 @@ async function signInWithCollegeGoogle() {
   try {
     const { auth, authMod } = await getFirebaseAuth();
     const provider = new authMod.GoogleAuthProvider();
-    provider.setCustomParameters({
-      hd: state.allowedDomain,
-      prompt: "select_account",
-    });
+    const picker = { prompt: "select_account", ...(staff ? {} : { hd: state.allowedDomain }) };
+    provider.setCustomParameters(picker);
 
     // Use popup on localhost (avoids browser 3rd-party storage partitioning on cross-origin redirect)
     const cred = await authMod.signInWithPopup(auth, provider);
@@ -408,7 +563,7 @@ async function signInWithCollegeGoogle() {
         sessionStorage.setItem("fb_redir_pending", "1");
         const { auth, authMod } = await getFirebaseAuth();
         const provider = new authMod.GoogleAuthProvider();
-        provider.setCustomParameters({ hd: state.allowedDomain, prompt: "select_account" });
+        provider.setCustomParameters({ prompt: "select_account", ...(staff ? {} : { hd: state.allowedDomain }) });
         await authMod.signInWithRedirect(auth, provider);
         return;
       } catch (redirErr) {
@@ -432,10 +587,8 @@ async function loadAuth() {
 
     // Staff land on their own screens; ?view=pass or ?roll= keeps them here
     const params = new URLSearchParams(window.location.search);
-    if (data.user && !params.has("view") && !params.has("roll")) {
-      if (data.isAdmin) return window.location.replace("/admin");
-      if (data.isGatekeeper) return window.location.replace("/gate");
-    }
+    if (data.user && data.isGatekeeper && !data.isAdmin) return window.location.replace("/gate");
+    if (data.user && data.isAdmin && !params.has("view") && !params.has("roll")) return window.location.replace("/admin");
     state.isAdmin = Boolean(data.isAdmin);
     state.firebaseConfig = data.firebaseConfig;
     state.allowedDomain = data.allowedDomain || "iiitnr.edu.in";
@@ -502,7 +655,8 @@ async function loadAuth() {
   }
 }
 
-$("googleLoginBtn").addEventListener("click", signInWithCollegeGoogle);
+$("googleLoginBtn").addEventListener("click", () => signInWithCollegeGoogle());
+$("staffLoginBtn").addEventListener("click", () => signInWithCollegeGoogle({ staff: true }));
 
 $("logoutBtn").addEventListener("click", async () => {
   if (state.firebaseAuthInstance) {

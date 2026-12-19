@@ -11,16 +11,17 @@ import {
   normalizeRollNo,
   nowLocalIso,
   settingsFromMap,
+  cleanTrainingDays,
+  computeStreaks,
 } from "./lib/util.mjs";
 import { store } from "./lib/store/index.mjs";
 import {
   ALLOWED_DOMAIN,
   getSessionUser,
   isAllowedCollegeEmail,
-  parseCookies,
   signToken,
   verifyFirebaseIdToken,
-  verifyToken,
+  emailInToken,
 } from "./lib/auth.mjs";
 
 const PORT = parseInt(process.env.PORT || "3000", 10);
@@ -38,6 +39,7 @@ const MIME_TYPES = {
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".webp": "image/webp",
   ".png": "image/png",
   ".ico": "image/x-icon",
 };
@@ -116,27 +118,9 @@ async function getStudentActivity(student) {
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const has = (d) => Boolean(days[dayKey(d)]);
-
-  // Current streak: consecutive days ending today (or yesterday, if today not done yet)
-  let currentStreak = 0;
-  const cursor = new Date(today);
-  if (!has(cursor)) cursor.setDate(cursor.getDate() - 1);
-  while (has(cursor)) {
-    currentStreak += 1;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-
-  // Longest streak across all history
-  let longestStreak = 0;
-  let run = 0;
-  let prev = null;
-  for (const key of Object.keys(days).sort()) {
-    const d = new Date(`${key}T00:00:00`);
-    run = prev && (d - prev) / 86400000 === 1 ? run + 1 : 1;
-    longestStreak = Math.max(longestStreak, run);
-    prev = d;
-  }
+  const { current: currentStreak, longest: longestStreak } = computeStreaks(
+    Object.keys(days), student.training_days, today, dayKey
+  );
 
   // Week starts Monday
   const weekStart = new Date(today);
@@ -162,6 +146,7 @@ async function getStudentActivity(student) {
       thisWeekDays,
       thisMonthDays,
       weeklyTarget: student.weekly_target || 3,
+      trainingDays: student.training_days || "",
       memberSince: String(student.created_at || "").slice(0, 10),
       lastVisit: visits[0]?.entry_time || null,
       isInside: visits.some((v) => !v.exit_time),
@@ -171,13 +156,6 @@ async function getStudentActivity(student) {
 
 async function getAuthContext(req) {
   const settings = await getSettingsMap();
-  const cookies = parseCookies(req);
-  const pinHeader = req.headers["x-admin-pin"];
-  const pinCookie = verifyToken(cookies.iiitnr_pin_session);
-  const isPinAdmin =
-    String(pinHeader || "") === String(settings.adminPin) ||
-    Boolean(pinCookie && pinCookie.pinAdmin);
-
   const user = getSessionUser(req);
   let student = null;
   if (user) {
@@ -198,17 +176,31 @@ async function getAuthContext(req) {
     }
   }
 
-  const isAdmin = isPinAdmin || role === "admin";
+  const isAdmin = role === "admin";
   const isGatekeeper = isAdmin || role === "gatekeeper";
 
   return {
     user,
     student,
-    role: isPinAdmin && role === "guest" ? "admin" : role,
+    role,
     isAdmin,
     isGatekeeper,
-    isPinAdmin,
     settings,
+  };
+}
+
+// The front desk only needs to know who someone is, so that is all it gets.
+const forGuard = (student) => ({ name: student.name, roll_no: student.roll_no });
+function snapshotForGuard(snap) {
+  const row = ({ visit_id, name, roll_no, entry_time, exit_time }) => ({ visit_id, name, roll_no, entry_time, exit_time });
+  return {
+    gymName: snap.gymName,
+    maxCapacity: snap.maxCapacity,
+    insideCount: snap.insideCount,
+    todayVisits: snap.todayVisits,
+    insideList: snap.insideList.map(row),
+    todayList: snap.todayList.map(row),
+    timing: snap.timing,
   };
 }
 
@@ -332,7 +324,6 @@ async function handleApi(req, res, url) {
       role: ctx.role,
       isAdmin: ctx.isAdmin,
       isGatekeeper: ctx.isGatekeeper,
-      isPinAdmin: ctx.isPinAdmin,
       adminEmails: ctx.isAdmin ? settings.adminEmails : undefined,
       firebaseConfigured: Boolean(firebaseConfig),
       firebaseConfig,
@@ -352,11 +343,17 @@ async function handleApi(req, res, url) {
       return sendJson(res, 400, { error: "Missing Firebase idToken" });
     }
     try {
+      // Someone an admin has made staff may use a personal Google account. The email
+      // read here is only a hint; the token itself is fully checked right after.
+      const hint = emailInToken(body.idToken);
+      const known = hint ? await store.findStudentByEmail(hint) : null;
+      const staffEmails = ["gatekeeper", "admin"].includes(known?.role) ? [hint] : [];
       const fbUser = await verifyFirebaseIdToken(
         body.idToken,
         settings.firebaseProjectId,
-        settings.adminEmails
+        [...settings.adminEmails, ...staffEmails]
       );
+      const listedAdmin = settings.adminEmails.includes(String(fbUser.email).toLowerCase());
       let student = await store.findStudentForUser(fbUser.sub, fbUser.email);
 
       const detectedBranch = detectBranchFromEmail(fbUser.email);
@@ -384,6 +381,7 @@ async function handleApi(req, res, url) {
           branch: detectedBranch,
           qr_token: qrToken,
           google_sub: fbUser.sub,
+          role: listedAdmin ? "admin" : "student",
         });
         await broadcastUpdate("student-added");
       }
@@ -442,8 +440,11 @@ async function handleApi(req, res, url) {
         ? String(body.experience)
         : student.experience || "";
     const targetNum = parseInt(body.weekly_target, 10);
-    const newTarget =
-      targetNum >= 1 && targetNum <= 7 ? targetNum : student.weekly_target || 3;
+    const newDays =
+      body.training_days !== undefined ? cleanTrainingDays(body.training_days) : student.training_days || "";
+    const newTarget = newDays
+      ? newDays.split(",").length // the plan sets the weekly goal
+      : targetNum >= 1 && targetNum <= 7 ? targetNum : student.weekly_target || 3;
     const onboardedAt =
       body.complete_onboarding && !student.onboarded_at
         ? nowLocalIso()
@@ -475,6 +476,7 @@ async function handleApi(req, res, url) {
       goal: newGoal,
       experience: newExperience,
       weekly_target: newTarget,
+      training_days: newDays,
       onboarded_at: onboardedAt,
     });
     await broadcastUpdate("student-updated");
@@ -537,24 +539,21 @@ async function handleApi(req, res, url) {
     }
     const snap = await getStatusSnapshot();
     if (!ctx.isAdmin) {
-      return sendJson(res, 200, {
-        gymName: snap.gymName,
-        maxCapacity: snap.maxCapacity,
-        insideCount: snap.insideCount,
-        todayVisits: snap.todayVisits,
-        insideList: snap.insideList,
-        todayList: snap.todayList,
-        timing: snap.timing,
-        live,
-      });
+      return sendJson(res, 200, { ...snapshotForGuard(snap), live });
     }
     return sendJson(res, 200, { ...snap, live });
   }
 
   if (pathname === "/api/scan" && method === "POST") {
-    if (!(await requireGatekeeper(req))) {
+    const ctx = await getAuthContext(req);
+    if (!ctx.isGatekeeper) {
       return sendJson(res, 403, { error: "Gatekeeper or Admin access required" });
     }
+    const seen = (st) => (ctx.isAdmin ? st : forGuard(st));
+    const board = async () => {
+      const snap = await getStatusSnapshot();
+      return ctx.isAdmin ? snap : snapshotForGuard(snap);
+    };
     const body = await readJsonBody(req);
     const rawCode = String(body.code || "").trim();
     const scanMethod = body.method === "MANUAL" ? "MANUAL" : "QR";
@@ -574,9 +573,13 @@ async function handleApi(req, res, url) {
     if (student.is_banned) {
       return sendJson(res, 403, {
         error: "This member is banned from the gym.",
-        banReason: student.ban_reason || "Contact Gym Admin",
-        student,
+        ...(ctx.isAdmin ? { banReason: student.ban_reason || "" } : {}),
+        student: seen(student),
       });
+    }
+
+    if (student.role === "gatekeeper") {
+      return sendJson(res, 403, { error: "This is a staff account. It has no gym pass.", student: seen(student) });
     }
 
     const openVisit = await store.openVisitFor(student.id);
@@ -591,9 +594,9 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, {
         action: "EXIT",
         message: `Goodbye ${student.name}! Exit marked.`,
-        student,
+        student: seen(student),
         visit: updatedVisit,
-        snapshot: await getStatusSnapshot(),
+        snapshot: await board(),
       });
     } else {
       const settings = await getSettingsMap();
@@ -624,7 +627,7 @@ async function handleApi(req, res, url) {
           student.gender !== timing.activeSession
         ) {
           return sendJson(res, 403, {
-            error: `It's ${timing.activeSession} hours right now (${timing.activeRange}). Their hours are ${student.gender}.`,
+            error: `It's ${timing.activeSession.toLowerCase()} hours right now.`,
             student: { name: student.name, roll_no: student.roll_no },
             canOverride: true,
             code: rawCode,
@@ -643,9 +646,9 @@ async function handleApi(req, res, url) {
         action: "ENTRY",
         message: `Welcome ${student.name}! Entry marked.`,
         capacityWarning,
-        student,
+        student: seen(student),
         visit: createdVisit,
-        snapshot: await getStatusSnapshot(),
+        snapshot: await board(),
       });
     }
   }
@@ -664,7 +667,7 @@ async function handleApi(req, res, url) {
     const duration = diffMinutes(visit.entry_time, now);
     await store.closeVisit(visit, now, duration, "ADMIN");
     await broadcastUpdate("force-exit");
-    return sendJson(res, 200, { ok: true, snapshot: await getStatusSnapshot() });
+    return sendJson(res, 200, { ok: true });
   }
 
   if (pathname === "/api/visits" && method === "GET") {
@@ -814,6 +817,11 @@ async function handleApi(req, res, url) {
   if (pathname === "/api/students/pass" && method === "GET") {
     const roll = normalizeRollNo(url.searchParams.get("roll"));
     if (!roll) return sendJson(res, 400, { error: "Roll No is required" });
+    // A pass is as good as a key: only its owner or an admin may open it
+    const ctx = await getAuthContext(req);
+    if (!ctx.isAdmin && ctx.student?.roll_no !== roll) {
+      return sendJson(res, 403, { error: "Sign in to see your own pass" });
+    }
     const student = await store.findStudentByRoll(roll);
     if (!student) {
       return sendJson(res, 404, { error: "No student found with this Roll No" });
@@ -832,14 +840,15 @@ async function handleApi(req, res, url) {
   }
 
   if (pathname === "/api/students" && method === "POST") {
+    if (!(await requireAdmin(req))) {
+      return sendJson(res, 403, { error: "Only admins can add members" });
+    }
     const body = await readJsonBody(req);
-    const sessionUser = getSessionUser(req);
-    const isAdmin = await requireAdmin(req);
-    const rollNo = normalizeRollNo(body.roll_no);
-    const name = String(body.name || sessionUser?.name || "").trim();
-    const email = sessionUser
-      ? sessionUser.email
-      : String(body.email || "").trim().toLowerCase();
+    const role = VALID_ROLES.has(String(body.role || "").toLowerCase()) ? String(body.role).toLowerCase() : "student";
+    const name = String(body.name || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
+    // Staff have no pass or roll number; the record just needs a unique code
+    const rollNo = normalizeRollNo(body.roll_no) || (role === "student" ? "" : `STAFF-${Date.now().toString(36).toUpperCase()}`);
     const phone = String(body.phone || "").trim();
     const branch = (
       String(body.branch || "").trim() || detectBranchFromEmail(email)
@@ -847,10 +856,9 @@ async function handleApi(req, res, url) {
     const gender = ["Male", "Female"].includes(String(body.gender || ""))
       ? String(body.gender)
       : "";
-    const googleSub = sessionUser?.sub || "";
 
     if (!rollNo || !name) {
-      return sendJson(res, 400, { error: "Roll No and Full Name are required" });
+      return sendJson(res, 400, { error: role === "student" ? "Name and roll number are required" : "Name is required" });
     }
 
     // The college email is how a member added here is matched to their
@@ -860,10 +868,9 @@ async function handleApi(req, res, url) {
         error: `College email is required, so they can sign in with Google later`,
       });
     }
-    if (!isAllowedCollegeEmail(email) && !isAdmin) {
-      return sendJson(res, 400, {
-        error: `Only @${ALLOWED_DOMAIN} email addresses are allowed`,
-      });
+    // Students use the college account; a guard may only have a personal one
+    if (role === "student" && !isAllowedCollegeEmail(email)) {
+      return sendJson(res, 400, { error: `Students need an @${ALLOWED_DOMAIN} email` });
     }
 
     const existing = await store.findStudentByRoll(rollNo);
@@ -880,10 +887,6 @@ async function handleApi(req, res, url) {
     }
 
     const qrToken = generateQrToken(rollNo);
-    const requestedRole =
-      isAdmin && VALID_ROLES.has(String(body.role || "").toLowerCase())
-        ? String(body.role).toLowerCase()
-        : "student";
     const created = await store.insertStudent({
       roll_no: rollNo,
       name,
@@ -892,8 +895,8 @@ async function handleApi(req, res, url) {
       branch,
       gender,
       qr_token: qrToken,
-      google_sub: googleSub,
-      role: requestedRole,
+      google_sub: "",
+      role,
     });
 
     await broadcastUpdate("student-added");
@@ -903,7 +906,7 @@ async function handleApi(req, res, url) {
   const studentMatch = pathname.match(/^\/api\/students\/(\d+)$/);
   if (studentMatch && method === "PATCH") {
     if (!(await requireAdmin(req))) {
-      return sendJson(res, 401, { error: "Invalid Admin PIN" });
+      return sendJson(res, 403, { error: "Only admins can do this" });
     }
     const id = Number(studentMatch[1]);
     const student = await store.getStudent(id);
@@ -937,6 +940,10 @@ async function handleApi(req, res, url) {
       if (!VALID_ROLES.has(nextRole)) {
         return sendJson(res, 400, { error: "Invalid role. Must be student, gatekeeper, or admin." });
       }
+      const me = await getAuthContext(req);
+      if (me.student?.id === id && nextRole !== role) {
+        return sendJson(res, 400, { error: "You can't change your own role. Ask another admin." });
+      }
       role = nextRole;
     }
 
@@ -964,7 +971,7 @@ async function handleApi(req, res, url) {
 
   if (studentMatch && method === "DELETE") {
     if (!(await requireAdmin(req))) {
-      return sendJson(res, 401, { error: "Invalid Admin PIN" });
+      return sendJson(res, 403, { error: "Only admins can do this" });
     }
     const id = Number(studentMatch[1]);
     if (!(await store.deleteStudent(id))) {
@@ -974,58 +981,9 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true });
   }
 
-  if (pathname === "/api/admin/verify" && method === "POST") {
-    const body = await readJsonBody(req);
-    const { adminPin } = await getSettingsMap();
-    if (String(body.pin || "") !== String(adminPin)) {
-      return sendJson(res, 401, { error: "Incorrect Admin PIN" });
-    }
-    const pinTok = signToken({ pinAdmin: true }, 12 * 3600);
-    res.writeHead(200, {
-      "Content-Type": "application/json; charset=utf-8",
-      "Set-Cookie": `iiitnr_pin_session=${encodeURIComponent(pinTok)}; Path=/; HttpOnly; SameSite=Lax${SECURE_COOKIE}; Max-Age=${12 * 3600}`,
-    });
-    res.end(JSON.stringify({ ok: true }));
-    return;
-  }
-
-  // Change the admin PIN. Needs the current PIN, unless the request comes from
-  // a signed-in Google account that is itself an admin.
-  if (pathname === "/api/admin/pin" && method === "POST") {
-    const ctx = await getAuthContext(req);
-    if (!ctx.isAdmin) {
-      return sendJson(res, 403, { error: "Admin access required" });
-    }
-    const body = await readJsonBody(req);
-    const { adminPin } = await getSettingsMap();
-    const current = String(body.currentPin || "");
-    const next = String(body.newPin || "").trim();
-    const googleAdmin = Boolean(ctx.user) && ctx.role === "admin";
-    if (!googleAdmin && current !== String(adminPin)) {
-      return sendJson(res, 401, { error: "Current PIN is wrong" });
-    }
-    if (!/^\d{4,8}$/.test(next)) {
-      return sendJson(res, 400, { error: "Use 4 to 8 digits" });
-    }
-    if (next === String(adminPin)) {
-      return sendJson(res, 400, { error: "That's already the current PIN" });
-    }
-    await store.setSettings({ admin_pin: next });
-    return sendJson(res, 200, { ok: true });
-  }
-
-  if (pathname === "/api/admin/lock" && method === "POST") {
-    res.writeHead(200, {
-      "Content-Type": "application/json; charset=utf-8",
-      "Set-Cookie": `iiitnr_pin_session=; Path=/; HttpOnly; SameSite=Lax${SECURE_COOKIE}; Max-Age=0`,
-    });
-    res.end(JSON.stringify({ ok: true }));
-    return;
-  }
-
   if (pathname === "/api/settings" && method === "PATCH") {
     if (!(await requireAdmin(req))) {
-      return sendJson(res, 401, { error: "Invalid Admin PIN" });
+      return sendJson(res, 403, { error: "Only admins can do this" });
     }
     const body = await readJsonBody(req);
     const changes = {};
@@ -1037,9 +995,6 @@ async function handleApi(req, res, url) {
     if (body.maxCapacity !== undefined) {
       const cap = Math.max(1, Math.min(500, parseInt(body.maxCapacity, 10) || 40));
       upsert.run("max_capacity", String(cap));
-    }
-    if (body.newPin && String(body.newPin).trim().length >= 4) {
-      upsert.run("admin_pin", String(body.newPin).trim());
     }
     if (body.firebaseApiKey !== undefined) {
       upsert.run("firebase_api_key", String(body.firebaseApiKey || "").trim());
@@ -1056,6 +1011,10 @@ async function handleApi(req, res, url) {
         .map((s) => s.trim().toLowerCase())
         .filter(Boolean)
         .join(",");
+      const me = await getAuthContext(req);
+      if (me.student?.role !== "admin" && !cleaned.split(",").includes(String(me.user.email).toLowerCase())) {
+        return sendJson(res, 400, { error: "Keep your own email in the admin list, or you'll be locked out." });
+      }
       upsert.run("admin_emails", cleaned);
     }
     if (body.maleSlots !== undefined) {

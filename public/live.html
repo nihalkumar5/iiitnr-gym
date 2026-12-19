@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="theme-color" content="#fffdf6" />
+  <meta name="theme-color" content="#fffaf8" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Live</title>
-  <link rel="stylesheet" href="/styles.css?v=22" />
-  <script type="module" src="/gate.js?v=21"></script>
+  <link rel="stylesheet" href="/styles.css?v=24" />
+  <script type="module" src="/gate.js?v=22"></script>
 </head>
 <body data-page="live">
   <div class="app-shell">
@@ -51,9 +51,9 @@
 
       <header class="page-header no-print">
         <div>
-          <div class="eyebrow">Front desk</div>
-          <h2>Live</h2>
-          <p>Who is inside right now, and everyone who came in today.</p>
+          <div class="eyebrow"><span id="occupancyBadge">Open</span></div>
+          <h2>Inside</h2>
+          <p>Who is in the gym</p>
         </div>
         <div class="header-actions"><div id="authUserPill" class="account hidden">
           <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
@@ -78,43 +78,20 @@
           <h2>Staff only</h2>
           <p class="muted-note mt-8">The live list is for gatekeepers and admins.</p>
           <div class="btn-group mt-24" style="justify-content:center;">
-            <a href="/admin" class="btn btn-primary btn-sm">Staff sign-in</a>
-            <a href="/" class="btn btn-ghost btn-sm">Back to my pass</a>
+            <a href="/" class="btn btn-primary btn-sm">Go to sign in</a>
           </div>
         </div>
 
-        <div id="gateContent" class="hidden">
-          <div id="gateSessionBanner" class="session-banner"></div>
-          <div class="card flush">
-            <div class="card-head wrap">
-              <div class="pill-tabs" id="gateFilterTabs">
-                <button class="pill-tab active" data-filter="inside">Inside <span class="pill-count" id="cntInside">0</span></button>
-                <button class="pill-tab" data-filter="today">Today <span class="pill-count" id="cntToday">0</span></button>
-              </div>
-              <div class="search-wrap sm" style="max-width:260px">
-                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input type="text" id="rosterSearch" class="search-pill" placeholder="Filter by name or roll" />
-              </div>
+        <div id="gateContent" class="lv hidden">
+          <div id="gateSessionBanner" class="gt-session"></div>
+          <div class="lv-tools">
+            <div class="lv-tabs" id="gateFilterTabs">
+              <button type="button" class="pill-tab active" data-filter="inside">Inside <span id="cntInside">0</span></button>
+              <button type="button" class="pill-tab" data-filter="today">Today <span id="cntToday">0</span></button>
             </div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Member</th>
-                    <th>Branch</th>
-                    <th>Gender</th>
-                    <th>In</th>
-                    <th>Out</th>
-                    <th>Method</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody id="rosterTableBody">
-                  <tr><td colspan="7" class="empty-cell">No one is inside right now.</td></tr>
-                </tbody>
-              </table>
-            </div>
+            <input type="search" id="rosterSearch" class="lv-search" placeholder="Find by name or roll number" aria-label="Find by name or roll number" />
           </div>
+          <ul id="rosterList" class="lv-list"></ul>
         </div>
       </main>
     </div>

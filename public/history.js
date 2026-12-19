@@ -1,4 +1,5 @@
-import { $, api, avatarColor, escapeHtml, fmtTime, initials, initShell } from "/shared.js?v=21";
+import { $, api, escapeHtml, face, fmtSpan, fmtTime, initShell } from "/shared.js?v=21";
+import { mascot } from "/mascot.js?v=21";
 
 let currentStatus = "all";
 let hasAccess = false;
@@ -13,50 +14,56 @@ function getHistoryQuery() {
   return params.toString();
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function dayName(key) {
+  const d = new Date(`${key}T00:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const ago = Math.round((today - d) / 86400000);
+  if (ago === 0) return "Today";
+  if (ago === 1) return "Yesterday";
+  return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === today.getFullYear() ? "" : ` ${d.getFullYear()}`}`;
+}
+
+let loadId = 0;
 async function loadHistory() {
   if (!hasAccess) return;
-  const qs = getHistoryQuery();
-  const tbody = $("historyTableBody");
+  const box = $("historyList");
+  const id = ++loadId; // an older, slower answer must not replace a newer one
+  const filtered = Boolean($("historySearch").value.trim() || $("historyDate").value || currentStatus !== "all");
+  $("clearHistoryFiltersBtn").classList.toggle("hidden", !filtered);
   try {
-    const data = await api(`/api/visits?${qs}`);
+    const data = await api(`/api/visits?${getHistoryQuery()}`);
+    if (id !== loadId) return;
     if (!data.visits.length) {
-      tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No matching records.</td></tr>`;
+      box.innerHTML = `<div class="lv-empty fl-card">${mascot(filtered ? "curious" : "sleepy", { size: 150 })}<strong>${filtered ? "Nothing matches that." : "No visits yet."}</strong></div>`;
       return;
     }
-    tbody.innerHTML = data.visits
-      .map((v) => {
-        const isInside = !v.exit_time;
-        const badge = isInside
-          ? `<span class="badge badge-green">Inside</span>`
-          : `<span class="badge badge-gray">Done</span>`;
-        const methodText = [v.entry_method, v.exit_method]
-          .filter(Boolean)
-          .map((m) => (m === "QR" ? "QR" : m[0] + m.slice(1).toLowerCase()))
-          .join(" / ");
-        const bg = avatarColor(v.name);
-        const ini = initials(v.name);
-        return `
-        <tr>
-          <td>
-            <div class="member-cell">
-              <div class="avatar" style="background:${bg}">${escapeHtml(ini)}</div>
-              <div class="member-meta">
-                <span class="member-name">${escapeHtml(v.name)}</span>
-                <span class="member-sub">${escapeHtml(v.roll_no)}</span>
-              </div>
-            </div>
-          </td>
-          <td>${escapeHtml(v.branch || "-")}</td>
-          <td class="tabular">${escapeHtml(fmtTime(v.entry_time, true))}</td>
-          <td class="tabular">${v.exit_time ? escapeHtml(fmtTime(v.exit_time)) : "–"}</td>
-          <td class="tabular">${v.duration_minutes != null ? `${v.duration_minutes} min` : "–"}</td>
-          <td><span class="badge badge-method">${escapeHtml(methodText)}</span></td>
-          <td>${badge}</td>
-        </tr>`;
-      })
+    const days = new Map();
+    for (const v of data.visits) {
+      const key = String(v.entry_time).slice(0, 10);
+      if (!days.has(key)) days.set(key, []);
+      days.get(key).push(v);
+    }
+    box.innerHTML = [...days]
+      .map(
+        ([key, list]) => `<section class="hs-day">
+          <div class="fl-head"><h3>${dayName(key)}</h3><span>${list.length} ${list.length === 1 ? "visit" : "visits"}</span></div>
+          <ul class="rows">${list
+            .map((v) => {
+              const out = v.exit_time;
+              const typed = v.entry_method === "MANUAL" ? " · typed in" : "";
+              return `<li>${face(v.name)}
+                <div class="who"><strong>${escapeHtml(v.name)}</strong><span>${escapeHtml(v.roll_no)}${v.branch ? ` · ${escapeHtml(v.branch)}` : ""}</span>
+                <span>${escapeHtml(fmtTime(v.entry_time))}${out ? ` – ${escapeHtml(fmtTime(out))}` : ""}${typed}</span></div>
+                <em class="${out ? "" : "in"}">${out ? fmtSpan(v.duration_minutes ?? 0) : "Inside"}</em></li>`;
+            })
+            .join("")}</ul></section>`
+      )
       .join("");
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">${escapeHtml(err.message)}</td></tr>`;
+    if (id === loadId) box.innerHTML = `<div class="lv-empty fl-card"><strong>${escapeHtml(err.message)}</strong></div>`;
   }
 }
 
@@ -67,7 +74,6 @@ initShell(
     hasAccess = Boolean(auth.isAdmin);
     $("historyRestrictedBox").classList.toggle("hidden", hasAccess);
     $("historyContent").classList.toggle("hidden", !hasAccess);
-    document.querySelector(".export-group")?.classList.toggle("hidden", !hasAccess);
     if (hasAccess) loadHistory();
   }
 );
@@ -78,7 +84,7 @@ document.querySelectorAll("#historyFilterTabs .pill-tab").forEach((btn) => {
     document.querySelectorAll("#historyFilterTabs .pill-tab").forEach((b) => {
       b.classList.toggle("active", b === btn);
     });
-    // initialized via onAuthReady
+    loadHistory();
   });
 });
 
@@ -91,7 +97,7 @@ $("clearHistoryFiltersBtn").addEventListener("click", () => {
   document.querySelectorAll("#historyFilterTabs .pill-tab").forEach((b) => {
     b.classList.toggle("active", b.dataset.status === "all");
   });
-  // initialized via onAuthReady
+  loadHistory();
 });
 $("exportPdfBtn").addEventListener("click", () => {
   window.location.href = `/api/visits/export.pdf?${getHistoryQuery()}`;
@@ -101,4 +107,3 @@ $("exportCsvBtn").addEventListener("click", () => {
   window.location.href = `/api/visits/export?${getHistoryQuery()}`;
 });
 
-// initialized via onAuthReady

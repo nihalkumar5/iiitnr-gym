@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="theme-color" content="#fffdf6" />
+  <meta name="theme-color" content="#fffaf8" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Dashboard</title>
-  <link rel="stylesheet" href="/styles.css?v=22" />
-  <script type="module" src="/admin.js?v=21"></script>
+  <link rel="stylesheet" href="/styles.css?v=24" />
+  <script type="module" src="/admin.js?v=22"></script>
 </head>
 <body data-page="admin">
   <div class="app-shell">
@@ -51,11 +51,10 @@
 
       <header class="page-header no-print">
         <div>
-          <div class="eyebrow"><span id="dashDate">Today</span></div>
           <h2>Dashboard</h2>
-          <p>How the gym is doing today.</p>
+          <p id="dashDate">Today</p>
         </div>
-        <div class="header-actions"><button id="adminLockBtn" class="btn btn-ghost btn-sm hidden"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Lock</span></button><div id="authUserPill" class="account hidden">
+        <div class="header-actions"><div id="authUserPill" class="account hidden">
           <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
             <span id="accountAvatar" class="account-avatar">U</span>
           </button>
@@ -73,61 +72,43 @@
       </header>
 
       <main class="container">
-        <div id="adminLockBox" class="card admin-lock">
-          <div class="lock-icon"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
-          <h2>Staff sign-in</h2>
-          <p class="muted-note mt-8">Enter the admin PIN to manage members and settings.</p>
-          <form id="adminUnlockForm" class="inline-form mt-24">
-            <input type="password" id="adminPinInput" class="search-pill mono" placeholder="PIN" inputmode="numeric" autocomplete="current-password" required />
-            <button type="submit" class="btn btn-primary">Unlock</button>
-          </form>
-          <div id="adminUnlockError" class="error-text hidden"></div>
+        <div id="adminLockBox" class="card admin-lock center hidden">
+          <div class="lock-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <h2>Admins only</h2>
+          <p id="lockText" class="muted-note mt-8">Sign in with the Google account that has admin access.</p>
+          <div class="btn-group mt-24" style="justify-content:center;"><a href="/" class="btn btn-primary btn-sm">Go to sign in</a></div>
         </div>
 
-        <div id="adminDashboard" class="hidden">
-          <section class="dash-hero">
-            <div class="dh-top">
-              <span class="dh-label"><span class="pulse-dot"></span>Inside now</span>
-              <span id="dashHeroSession" class="dh-chip">Gym hours</span>
-            </div>
-            <div class="dh-num"><strong id="admInside">0</strong><span id="dashCap">/ 40</span></div>
-            <div class="dh-bar"><span id="dashBar" style="width:0%"></span></div>
-            <p id="dashHeroSub" class="dh-sub">Quiet right now</p>
+        <div id="adminDashboard" class="dsh hidden">
+          <section class="dsh-now">
+            <span id="dashHeroSession" class="dsh-chip">Gym hours</span>
+            <p class="dsh-num"><strong id="admInside">0</strong><span id="dashCap">of 40 inside</span></p>
+            <p id="dashHeroSub" class="dsh-sub">Quiet right now</p>
+            <span id="dashRep" class="dsh-rep" aria-hidden="true"></span>
+            <div id="dashPegs" class="dsh-pegs" aria-hidden="true"></div>
           </section>
 
-          <div class="dash-mini">
-            <div><strong id="admToday">0</strong><span>Visits today</span></div>
-            <div><strong id="admTotalStudents">0</strong><span>Members</span></div>
-            <div><strong id="admBanned">0</strong><span>Banned</span></div>
+          <div id="dashTodo" class="dsh-todo hidden"></div>
+
+          <div class="dsh-tiles">
+            <div class="dsh-tile t-pink"><strong id="admToday">0</strong><span>visits today</span></div>
+            <a href="/members" class="dsh-tile t-blue"><strong id="admTotalStudents">0</strong><span>members</span></a>
+            <a href="/members?show=banned" class="dsh-tile t-grey"><strong id="admBanned">0</strong><span>banned</span></a>
           </div>
 
-          <div class="dash-actions">
-            <a href="/gate" class="quick"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></span><span><strong>Scan</strong><small>Check members in or out</small></span></a>
-            <a href="/members#add" class="quick"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg></span><span><strong>Add member</strong><small>Register a new student</small></span></a>
-            <a href="/history" class="quick"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></span><span><strong>Reports</strong><small>Export PDF or CSV</small></span></a>
-          </div>
+          <section class="dsh-chart">
+            <h3>Today by hour</h3>
+            <p id="hourChartSub">Check-ins per hour</p>
+            <div id="hourChart" class="hours"></div>
+          </section>
 
-          <div class="dash-grid">
-            <section class="card">
-              <div class="card-head">
-                <div><h3>Today by hour</h3><p class="card-sub" id="hourChartSub">Check-ins per hour</p></div>
-              </div>
-              <div id="hourChart" class="hour-chart"></div>
-            </section>
-            <section class="card flush">
-              <div class="card-head">
-                <div><h3>Inside now</h3><p class="card-sub" id="dashInsideSub">Nobody yet</p></div>
-                <a href="/live" class="btn btn-ghost btn-xs">See all</a>
-              </div>
-              <ul id="dashInsideList" class="people-list"></ul>
-            </section>
-          </div>
-
-          <section class="card flush mt-16">
-            <div class="card-head">
-              <div><h3>Recent activity</h3><p class="card-sub">Latest check-ins and check-outs</p></div>
-            </div>
-            <ul id="dashRecent" class="activity-list"></ul>
+          <section class="dsh-list dsh-inside">
+            <div class="fl-head"><h3>Inside now</h3><a href="/live">See all</a></div>
+            <ul id="dashInsideList" class="rows"></ul>
+          </section>
+          <section class="dsh-list dsh-recent">
+            <div class="fl-head"><h3>Just happened</h3><a href="/history">History</a></div>
+            <ul id="dashRecent" class="rows"></ul>
           </section>
         </div>
       </main>

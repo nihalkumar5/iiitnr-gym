@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="theme-color" content="#fffdf6" />
+  <meta name="theme-color" content="#fffaf8" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — History</title>
-  <link rel="stylesheet" href="/styles.css?v=22" />
-  <script type="module" src="/history.js?v=21"></script>
+  <link rel="stylesheet" href="/styles.css?v=24" />
+  <script type="module" src="/history.js?v=22"></script>
 </head>
 <body data-page="history">
   <div class="app-shell">
@@ -51,14 +51,10 @@
 
       <header class="page-header no-print">
         <div>
-          <div class="eyebrow">Records</div>
           <h2>History</h2>
-          <p>Every check-in and check-out, with time spent.</p>
+          <p>Every visit, kept forever</p>
         </div>
-        <div class="header-actions"><div class="export-group">
-          <button id="exportPdfBtn" class="btn btn-primary btn-sm"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>PDF</span></button>
-          <button id="exportCsvBtn" class="btn btn-ghost btn-sm"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>CSV</span></button>
-        </div><div id="authUserPill" class="account hidden">
+        <div class="header-actions"><div id="authUserPill" class="account hidden">
           <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
             <span id="accountAvatar" class="account-avatar">U</span>
           </button>
@@ -81,46 +77,26 @@
           <h2>Admins only</h2>
           <p class="muted-note mt-8">Full visit history and CSV export are limited to admins.</p>
           <div class="btn-group mt-24" style="justify-content:center;">
-            <a href="/admin" class="btn btn-primary btn-sm">Staff sign-in</a>
-            <a href="/" class="btn btn-ghost btn-sm">Back to my pass</a>
+            <a href="/" class="btn btn-primary btn-sm">Go to sign in</a>
           </div>
         </div>
 
-        <div id="historyContent" class="card flush hidden">
-          <div class="card-head wrap">
-            <div class="pill-tabs" id="historyFilterTabs">
-              <button class="pill-tab active" data-status="all">All</button>
-              <button class="pill-tab" data-status="inside">Inside</button>
-              <button class="pill-tab" data-status="completed">Completed</button>
-            </div>
-            <div class="filter-bar">
-              <div class="search-wrap sm">
-                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input type="text" id="historySearch" class="search-pill" placeholder="Search name or roll" />
-              </div>
-              <input type="date" id="historyDate" aria-label="Filter by date" />
-              <button id="clearHistoryFiltersBtn" class="btn btn-ghost btn-sm">Clear</button>
-            </div>
+        <div id="historyContent" class="hs hidden">
+          <div class="hs-export">
+            <button type="button" id="exportPdfBtn" class="t-peach"><strong>PDF report</strong><span>To print or share</span></button>
+            <button type="button" id="exportCsvBtn" class="t-blue"><strong>CSV file</strong><span>For Excel or Sheets</span></button>
           </div>
-
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Member</th>
-                  <th>Branch</th>
-                  <th>In</th>
-                  <th>Out</th>
-                  <th>Duration</th>
-                  <th>Method</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody id="historyTableBody">
-                <tr><td colspan="7" class="empty-cell">Loading&hellip;</td></tr>
-              </tbody>
-            </table>
+          <div class="lv-tabs hs-tabs" id="historyFilterTabs">
+            <button type="button" class="pill-tab active" data-status="all">All</button>
+            <button type="button" class="pill-tab" data-status="inside">Inside</button>
+            <button type="button" class="pill-tab" data-status="completed">Finished</button>
           </div>
+          <div class="hs-find">
+            <input type="search" id="historySearch" class="lv-search" placeholder="Name or roll number" aria-label="Name or roll number" />
+            <input type="date" id="historyDate" class="lv-search" aria-label="Pick a day" />
+          </div>
+          <button type="button" id="clearHistoryFiltersBtn" class="hs-clear hidden">Clear filters</button>
+          <div id="historyList"></div>
         </div>
       </main>
     </div>

@@ -1,17 +1,5 @@
-import {
-  $,
-  api,
-  avatarColor,
-  beep,
-  escapeHtml,
-  initials,
-  initShell,
-  renderGenderBadge,
-  renderSessionPill,
-  icon,
-  fmtTime,
-  toast,
-} from "/shared.js?v=21";
+import { $, api, beep, escapeHtml, face, fmtSpan, initShell, icon, fmtTime, toast } from "/shared.js?v=21";
+import { mascot } from "/mascot.js?v=21";
 
 const cam = {
   stream: null,
@@ -25,102 +13,59 @@ let currentFilter = "inside";
 let latestSnap = null;
 let hasAccess = false;
 
-function renderSessionBanner(timing) {
+// Whose hours are on, and how full it is: the two things a guard checks all day
+function renderSessionBanner(snap) {
   const banner = $("gateSessionBanner");
+  const timing = snap.timing;
   if (!banner || !timing) return;
-  banner.classList.remove("male", "female", "closed");
-  if (timing.activeSession === "Male") banner.classList.add("male");
-  else if (timing.activeSession === "Female") banner.classList.add("female");
-  else banner.classList.add("closed");
-
-  const title =
-    timing.activeSession === "Closed"
-      ? "No session right now"
-      : `Until ${String(timing.activeRange).split("–").pop().trim()}`;
-
-  banner.innerHTML = `${renderSessionPill(timing)}<span class="sb-until">${escapeHtml(title)}</span>`;
-  banner.title = timing.enforceGenderTiming ? "Hours enforced at the gate" : "Hours not enforced";
+  const on = timing.activeSession;
+  banner.className = `gt-session ${on === "Male" ? "male" : on === "Female" ? "female" : on === "Closed" ? "closed" : "mixed"}`;
+  const until = String(timing.activeRange || "").split("–").pop().trim();
+  const full = snap.insideCount >= snap.maxCapacity;
+  banner.innerHTML = `
+    <div><strong>${on === "Closed" ? "Gym is closed" : on === "Mixed" ? "Open to everyone" : `${escapeHtml(on)} hours`}</strong>
+      <span>${on === "Closed" ? "No hours right now" : `Until ${escapeHtml(until)}`}${timing.enforceGenderTiming ? "" : " · not enforced"}</span></div>
+    <p class="${full ? "is-full" : ""}"><strong>${snap.insideCount}</strong><span>of ${snap.maxCapacity}</span></p>`;
 }
 
 function renderSnapshot(snap) {
   latestSnap = snap;
   if (!hasAccess) return;
-  renderSessionBanner(snap.timing);
+  renderSessionBanner(snap);
   if ($("todayVisitsCount")) $("todayVisitsCount").textContent = snap.todayVisits ?? 0;
-  if ($("gateInsideCount")) $("gateInsideCount").textContent = `${snap.insideCount}/${snap.maxCapacity}`;
-  const pct = Math.min(100, Math.round((snap.insideCount / snap.maxCapacity) * 100));
-  const badge = $("occupancyBadge") || document.createElement("span");
-  if (snap.insideCount >= snap.maxCapacity) {
-    badge.className = "badge badge-red";
-    badge.textContent = "Full";
-  } else if (pct >= 75) {
-    badge.className = "badge badge-amber";
-    badge.textContent = "Busy";
-  } else {
-    badge.className = "badge badge-green";
-    badge.textContent = "Room available";
-  }
-  renderLiveTables();
+  const free = snap.maxCapacity - snap.insideCount;
+  if ($("occupancyBadge")) $("occupancyBadge").textContent = free > 0 ? `${free} spots free` : "Gym is full";
+  renderRoster();
 }
 
-function renderLiveTables() {
-  if (!latestSnap || !$("rosterTableBody")) return;
+function renderRoster() {
+  const list = $("rosterList");
+  if (!latestSnap || !list) return;
   const insideList = latestSnap.insideList || [];
   const todayList = latestSnap.todayList || [];
   $("cntInside").textContent = insideList.length;
   $("cntToday").textContent = todayList.length;
 
-  const q = $("rosterSearch").value.trim().toLowerCase();
-  const source = currentFilter === "inside" ? insideList : todayList;
-  const filtered = source.filter((row) => {
-    if (!q) return true;
-    return `${row.name} ${row.roll_no} ${row.branch || ""}`.toLowerCase().includes(q);
-  });
-
-  const tbody = $("rosterTableBody");
-  if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">${
-      currentFilter === "inside"
-        ? "No one is inside right now."
-        : "No one has come in yet today."
-    }</td></tr>`;
+  const find = $("rosterSearch").value.trim().toLowerCase();
+  const rows = (currentFilter === "inside" ? insideList : todayList).filter(
+    (row) => !find || `${row.name} ${row.roll_no} ${row.branch || ""}`.toLowerCase().includes(find)
+  );
+  if (!rows.length) {
+    const line = find ? "No one matches that." : currentFilter === "inside" ? "No one is inside right now." : "No one has come in yet today.";
+    list.innerHTML = `<li class="lv-empty">${mascot(find ? "curious" : "sleepy", { size: 150 })}<strong>${line}</strong></li>`;
     return;
   }
-
-  tbody.innerHTML = filtered
+  const now = Date.now();
+  list.innerHTML = rows
     .map((row) => {
-      const bg = avatarColor(row.name);
-      const ini = initials(row.name);
-      const isInside = !row.exit_time;
-      const exitCol = isInside
-        ? `<span class="badge badge-green">Inside</span>`
-        : `${escapeHtml(fmtTime(row.exit_time))} <span style="color:var(--ink-3)">· ${row.duration_minutes ?? 0} min</span>`;
-      const methodText = [row.entry_method, row.exit_method]
-          .filter(Boolean)
-          .map((m) => (m === "QR" ? "QR" : m[0] + m.slice(1).toLowerCase()))
-          .join(" / ");
-      const actionCell = isInside
-        ? `<button class="btn btn-ghost btn-xs" onclick="forceExit(${row.visit_id})">Check out</button>`
-        : `<span class="badge badge-gray">Done</span>`;
-
-      return `
-      <tr>
-        <td>
-          <div class="member-cell">
-            <div class="avatar" style="background:${bg}">${escapeHtml(ini)}</div>
-            <div class="member-meta">
-              <span class="member-name">${escapeHtml(row.name)}</span>
-              <span class="member-sub">${escapeHtml(row.roll_no)}</span>
-            </div>
-          </div>
-        </td>
-        <td>${escapeHtml(row.branch || "-")}</td>
-        <td>${renderGenderBadge(row.gender)}</td>
-        <td class="tabular">${escapeHtml(fmtTime(row.entry_time))}</td>
-        <td class="tabular">${exitCol}</td>
-        <td><span class="badge badge-method">${escapeHtml(methodText)}</span></td>
-        <td>${actionCell}</td>
-      </tr>`;
+      const inside = !row.exit_time;
+      const mins = inside ? Math.max(0, Math.round((now - new Date(String(row.entry_time).replace(" ", "T"))) / 60000)) : row.duration_minutes ?? 0;
+      const when = inside ? `In at ${fmtTime(row.entry_time)}` : `${fmtTime(row.entry_time)} – ${fmtTime(row.exit_time)}`;
+      return `<li>
+        ${face(row.name)}
+        <div class="who"><strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.roll_no)}</span><span>${escapeHtml(when)} · ${fmtSpan(mins)}</span></div>
+        ${inside ? `<button type="button" data-out="${Number(row.visit_id)}" aria-label="Check out ${escapeHtml(row.name)}">Check out</button>` : `<em>Left</em>`}
+      </li>`;
     })
     .join("");
 }
@@ -129,20 +74,38 @@ const { refresh } = initShell(document.body.dataset.page || "gate", renderSnapsh
   hasAccess = Boolean(auth.isGatekeeper);
   $("gateRestrictedBox").classList.toggle("hidden", hasAccess);
   $("gateContent").classList.toggle("hidden", !hasAccess);
-  if ($("gateHeaderActions")) {
-    $("gateHeaderActions").classList.toggle("hidden", !hasAccess);
+  const badge = $("occupancyBadge")?.parentElement;
+  if (badge) badge.classList.toggle("hidden", !hasAccess);
+  if (hasAccess) {
+    if ($("gateRep")) $("gateRep").innerHTML = mascot("curious", { size: 150 });
+    refresh();
+    autoStartCamera();
   }
-  if (hasAccess) refresh();
 });
 
-window.forceExit = async function (visitId) {
+// First tap asks, second tap checks out, so a stray thumb can't send someone out
+$("rosterList")?.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-out]");
+  if (!btn) return;
+  if (!btn.classList.contains("sure")) {
+    btn.classList.add("sure");
+    btn.textContent = "Sure?";
+    setTimeout(() => {
+      if (!btn.isConnected || btn.disabled) return;
+      btn.classList.remove("sure");
+      btn.textContent = "Check out";
+    }, 3000);
+    return;
+  }
+  btn.disabled = true;
   try {
-    await api(`/api/visits/${visitId}/force-exit`, { method: "POST" });
+    await api(`/api/visits/${btn.dataset.out}/force-exit`, { method: "POST" });
     await refresh();
   } catch (err) {
+    btn.disabled = false;
     toast(err.message, "error");
   }
-};
+});
 
 document.querySelectorAll("#gateFilterTabs .pill-tab").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -150,86 +113,93 @@ document.querySelectorAll("#gateFilterTabs .pill-tab").forEach((btn) => {
     document.querySelectorAll("#gateFilterTabs .pill-tab").forEach((b) => {
       b.classList.toggle("active", b === btn);
     });
-    renderLiveTables();
+    renderRoster();
   });
 });
 
-$("rosterSearch")?.addEventListener("input", renderLiveTables);
+$("rosterSearch")?.addEventListener("input", renderRoster);
 
 let resultTimer = null;
+const lastScans = [];
 
-// Flash the camera stage green / orange / red for instant feedback
-function flashStage(kind) {
-  const stage = $("scanStage");
-  if (!stage) return;
-  stage.classList.remove("flash-in", "flash-out", "flash-bad");
-  void stage.offsetWidth;
-  stage.classList.add(`flash-${kind}`);
-}
-
-function showResult(kind, html) {
+// The verdict covers the screen. Good news clears itself; a problem waits for the guard.
+const VERDICTS = {
+  entry: { mood: "excited", hold: 3200 },
+  exit: { mood: "happy", hold: 3200 },
+  error: { mood: "sad", hold: 0 },
+};
+function showVerdict(kind, { title, who, note, actions = "" }) {
   const box = $("scanFeedback");
-  box.className = `scan-result ${kind}`;
-  box.innerHTML = html;
+  if (!box) return;
+  const v = VERDICTS[kind];
+  box.className = `verdict ${kind}`;
+  box.style.setProperty("--hold", `${v.hold}ms`);
+  box.innerHTML = `
+    <div class="vd-top"><span class="vd-mark">${icon(kind === "error" ? "ban" : kind === "entry" ? "check" : "logout")}</span><strong>${escapeHtml(title)}</strong></div>
+    <div class="vd-rep" aria-hidden="true">${mascot(v.mood, { size: 230 })}</div>
+    <div class="vd-who">
+      ${who ? `<h2>${escapeHtml(who.name)}</h2><p class="vd-roll">${escapeHtml(who.roll_no)}</p>` : ""}
+      ${note ? `<p class="vd-note">${escapeHtml(note)}</p>` : ""}
+    </div>
+    <div class="vd-actions">${actions}<button type="button" class="vd-next" data-close>${kind === "error" ? "Scan next" : "Next"}</button></div>`;
   clearTimeout(resultTimer);
-  // Successful scans fade after a while; problems stay until the next scan
-  if (kind !== "error") {
-    resultTimer = setTimeout(() => box.classList.add("faded"), 9000);
-  }
+  if (v.hold) resultTimer = setTimeout(closeVerdict, v.hold);
+}
+function closeVerdict() {
+  clearTimeout(resultTimer);
+  $("scanFeedback").className = "verdict hidden";
+}
+$("scanFeedback")?.addEventListener("click", (e) => {
+  if (e.target.closest("[data-close]")) closeVerdict();
+});
+
+function remember(kind, name, roll, note) {
+  if (!$("lastScans")) return;
+  lastScans.unshift({ kind, name, roll, note, at: new Date() });
+  lastScans.length = Math.min(lastScans.length, 5);
+  $("lastScans").innerHTML = lastScans
+    .map((x) => {
+      const t = `${x.at.getHours() % 12 || 12}:${String(x.at.getMinutes()).padStart(2, "0")} ${x.at.getHours() < 12 ? "AM" : "PM"}`;
+      const word = x.kind === "entry" ? "In" : x.kind === "exit" ? "Out" : "Stopped";
+      return `<li>${face(x.name)}<div class="who"><strong>${escapeHtml(x.name)}</strong><span>${escapeHtml(x.roll)} · ${t}</span></div><em class="${x.kind}">${word}</em></li>`;
+    })
+    .join("");
 }
 
+let scanBusy = false;
 async function submitScan(code, method = "QR", override = false) {
+  if (scanBusy) return;
+  scanBusy = true;
   try {
     const res = await api("/api/scan", {
       method: "POST",
       body: JSON.stringify({ code, method, override }),
     });
-
     const isEntry = res.action === "ENTRY";
     const s = res.student;
     beep(isEntry ? "entry" : "exit");
-    flashStage(isEntry ? "in" : "out");
-    if (navigator.vibrate) navigator.vibrate(isEntry ? 40 : [30, 40, 30]);
-    const note = isEntry
-      ? res.capacityWarning
-        ? "The gym is now at full capacity"
-        : `${s.branch ? `${s.branch} · ` : ""}${s.gender || "Member"}`
-      : `${res.visit.duration_minutes} min in the gym`;
-    const now = new Date();
-    const time = `${now.getHours() % 12 || 12}:${String(now.getMinutes()).padStart(2, "0")} ${now.getHours() < 12 ? "AM" : "PM"}`;
-
-    showResult(
-      isEntry ? "entry" : "exit",
-      `<span class="sr-status">${icon(isEntry ? "check" : "logout")}${isEntry ? "Checked in" : "Checked out"}</span>
-       <div class="sr-row">
-         <span class="avatar sr-avatar" style="background:${avatarColor(s.name)}">${escapeHtml(initials(s.name))}</span>
-         <div class="sr-who">
-           <strong>${escapeHtml(s.name)}</strong>
-           <span class="mono">${escapeHtml(s.roll_no)}</span>
-         </div>
-         <span class="sr-time">${time}</span>
-       </div>
-       <p class="sr-note">${escapeHtml(note)}</p>`
-    );
-
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(isEntry ? 40 : [30, 40, 30]);
+    showVerdict(isEntry ? "entry" : "exit", {
+      title: isEntry ? "Come on in" : "See you soon",
+      who: s,
+      note: isEntry ? (res.capacityWarning ? "The gym is full now" : "") : `${fmtSpan(res.visit.duration_minutes)} in the gym`,
+    });
+    remember(isEntry ? "entry" : "exit", s.name, s.roll_no);
     if (res.snapshot) renderSnapshot(res.snapshot);
   } catch (err) {
     beep("error");
-    flashStage("bad");
-    if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
-    const reason = err.data?.banReason ? `Reason: ${err.data.banReason}` : "";
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([80, 60, 80]);
     const who = err.data?.student;
-    showResult(
-      "error",
-      `<span class="sr-status">${icon("ban")}Not allowed</span>
-       ${who ? `<div class="sr-row">
-         <span class="avatar sr-avatar" style="background:${avatarColor(who.name)}">${escapeHtml(initials(who.name))}</span>
-         <div class="sr-who"><strong>${escapeHtml(who.name)}</strong><span class="mono">${escapeHtml(who.roll_no)}</span></div>
-       </div>` : ""}
-       <p class="sr-note">${escapeHtml(err.message)}${reason ? `<br/>${escapeHtml(reason)}` : ""}</p>
-       ${err.data?.canOverride ? `<button type="button" class="btn btn-dark btn-sm sr-override" id="overrideEntryBtn">Let them in anyway</button>` : ""}`
-    );
+    showVerdict("error", {
+      title: "Not allowed",
+      who,
+      note: `${err.message}${err.data?.banReason ? ` Reason: ${err.data.banReason}` : ""}`,
+      actions: err.data?.canOverride ? `<button type="button" class="vd-over" id="overrideEntryBtn">Let them in anyway</button>` : "",
+    });
+    if (who) remember("error", who.name, who.roll_no);
     $("overrideEntryBtn")?.addEventListener("click", () => submitScan(code, method, true));
+  } finally {
+    scanBusy = false;
   }
 }
 
@@ -240,12 +210,23 @@ $("manualScanForm")?.addEventListener("submit", async (e) => {
   if (!code) return;
   await submitScan(code, "MANUAL");
   input.value = "";
-  input.focus();
+  input.blur();
 });
+
+// Skip the tap when this phone already allowed the camera
+async function autoStartCamera() {
+  if (!$("qrVideo") || cam.stream) return;
+  try {
+    const p = await navigator.permissions.query({ name: "camera" });
+    if (p.state === "granted") startCamera();
+  } catch {
+    // Not supported everywhere: the Start camera button still works
+  }
+}
 
 async function startCamera() {
   if (!navigator.mediaDevices?.getUserMedia) {
-    const msg = "The camera needs HTTPS or localhost. Use Scan a photo instead.";
+    const msg = "The camera needs HTTPS or localhost. Use the photo button instead.";
     $("cameraStatus").textContent = msg;
     if ($("scannerOverlayMsg")) $("scannerOverlayMsg").textContent = msg;
     return;
@@ -279,20 +260,20 @@ async function startCamera() {
     $("scannerOverlay").classList.add("hidden");
     $("scanLaser").classList.remove("hidden");
     $("switchCameraBtn").classList.remove("hidden");
-    $("toggleCameraBtn").innerHTML = `${icon("camera")}<span>Stop camera</span>`;
+    $("scanStage").classList.add("live");
+    $("toggleCameraBtn").innerHTML = `<span>Stop</span>`;
     $("cameraStatus").textContent = "Scanning…";
 
     scanLoop();
   } catch (err) {
     const msg =
       err?.name === "NotAllowedError"
-        ? "Camera access was blocked. Allow it in your browser settings, or use Scan a photo."
+        ? "Camera access was blocked. Allow it in your browser settings, or use the photo button."
         : err?.name === "NotFoundError"
-        ? "No camera found. Use Scan a photo or enter the roll number."
+        ? "No camera found. Use the photo button or enter the roll number."
         : `Camera error: ${err?.message || err}`;
     $("cameraStatus").textContent = msg;
     if ($("scannerOverlayMsg")) $("scannerOverlayMsg").textContent = msg;
-    showResult("error", `<span class="sr-status">${icon("camera")}Camera problem</span><p class="sr-note">${escapeHtml(msg)}</p>`);
   }
 }
 
@@ -309,6 +290,7 @@ function stopCamera() {
   $("scannerOverlay").classList.remove("hidden");
   $("scanLaser").classList.add("hidden");
   $("switchCameraBtn").classList.add("hidden");
+  $("scanStage").classList.remove("live");
   $("toggleCameraBtn").innerHTML = `${icon("camera")}<span>Start camera</span>`;
   $("cameraStatus").textContent = "Camera off";
 }
@@ -330,11 +312,12 @@ function scanLoop() {
 
     if (decoded && decoded.data) {
       const now = Date.now();
-      const sameCodeRecent =
-        decoded.data === cam.lastCode && now - cam.lastAt < 2800;
-      if (!sameCodeRecent) {
+      // A pass counts again only after it has left the frame for a moment.
+      // Otherwise holding it up a little too long would check them straight out.
+      const stillThere = decoded.data === cam.lastCode && now - cam.lastAt < 2800;
+      cam.lastAt = now;
+      if (!stillThere && !scanBusy) {
         cam.lastCode = decoded.data;
-        cam.lastAt = now;
         submitScan(decoded.data, "QR");
       }
     }
@@ -346,10 +329,6 @@ $("toggleCameraBtn")?.addEventListener("click", () => {
   if (cam.stream) stopCamera();
   else startCamera();
 });
-
-if ($("inlineStartCamBtn")) {
-  $("inlineStartCamBtn").addEventListener("click", startCamera);
-}
 
 $("switchCameraBtn")?.addEventListener("click", () => {
   cam.facing = cam.facing === "environment" ? "user" : "environment";
@@ -374,7 +353,7 @@ $("qrFileInput")?.addEventListener("change", (e) => {
     if (decoded && decoded.data) {
       submitScan(decoded.data, "QR");
     } else {
-      showResult("error", `<span class="sr-status">${icon("image")}No QR found</span><p class="sr-note">Try a sharper photo of the pass.</p>`);
+      showVerdict("error", { title: "No QR found", note: "Try a sharper photo of the pass." });
     }
     URL.revokeObjectURL(img.src);
   };

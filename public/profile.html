@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="theme-color" content="#fffdf6" />
+  <meta name="theme-color" content="#fffaf8" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Profile</title>
-  <link rel="stylesheet" href="/styles.css?v=22" />
+  <link rel="stylesheet" href="/styles.css?v=23" />
   <script src="/vendor/qrcode.min.js" defer></script>
-  <script type="module" src="/profile.js?v=21"></script>
+  <script type="module" src="/profile.js?v=22"></script>
 </head>
 <body data-page="profile">
   <div class="app-shell">
@@ -52,9 +52,8 @@
 
       <header class="page-header no-print">
         <div>
-          <div class="eyebrow">Account</div>
           <h2>Profile</h2>
-          <p>Your member ID card, and the details on it.</p>
+          <p>Your ID and details</p>
         </div>
         <div class="header-actions"><div id="authUserPill" class="account hidden">
           <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
@@ -87,38 +86,26 @@
           <!-- Member ID card -->
           <section id="digitalIdCard" class="id-card hidden" aria-label="Member ID card">
             <div class="id-face" id="idCardFace">
+              <svg class="fl-flower" viewBox="0 0 200 200" aria-hidden="true"><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(0 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(45 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(90 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(135 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(180 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(225 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(270 100 100)"/><ellipse cx="100" cy="46" rx="17" ry="44" transform="rotate(315 100 100)"/></svg>
+              <span class="id-slot" aria-hidden="true"></span>
               <div id="idCardBanner" class="id-face-top">
                 <div class="id-brand">
                   <div class="brand-icon brand-seal"><img src="/iiitnr-logo.png" alt="IIIT Naya Raipur" width="40" height="40" /></div>
-                  <div>
-                    <strong id="idCardGymTitle">IIIT-NR GYM</strong>
-                    <span>Member ID</span>
-                  </div>
+                  <div><strong id="idCardGymTitle">IIIT-NR Gym</strong><span>Member ID</span></div>
                 </div>
                 <span id="idCardRolePill" class="id-role">Student</span>
               </div>
-
-              <div class="id-face-main">
-                <div class="id-person">
-                  <div id="idCardAvatar" class="id-avatar">U</div>
-                  <div class="id-card-name" id="idCardName">-</div>
-                  <div class="id-roll" id="idCardRoll">-</div>
-                </div>
-                <div class="id-card-qr" id="idCardQrBox"></div>
+              <div class="id-person">
+                <div class="id-card-name" id="idCardName">-</div>
+                <div class="id-roll" id="idCardRoll">-</div>
               </div>
-
-              <div class="id-face-meta">
-                <div>
-                  <span class="id-k">Branch</span>
-                  <span class="id-v" id="idCardBranch">-</span>
-                </div>
-                <div>
-                  <span class="id-k">Hours</span>
-                  <span class="id-v"><i class="id-dot" aria-hidden="true"></i><span id="idCardGender">-</span></span>
-                </div>
-                <div class="id-wide">
-                  <span class="id-k">Allowed</span>
-                  <span class="id-v" id="idCardSlots">-</span>
+              <span id="idCardRep" class="id-rep"></span>
+              <div class="id-panel">
+                <div class="id-card-qr" id="idCardQrBox"></div>
+                <div class="id-face-meta">
+                  <div><span class="id-k">Branch</span><span class="id-v" id="idCardBranch">-</span></div>
+                  <div><span class="id-k">Hours</span><span class="id-v" id="idCardGender">-</span></div>
+                  <div class="id-wide"><span class="id-k">You can come at</span><span class="id-v" id="idCardSlots">-</span></div>
                 </div>
               </div>
             </div>
@@ -134,17 +121,9 @@
             </div>
           </section>
 
-          <div id="profileEditCard" class="card no-print hidden">
-            <div class="card-head">
-              <div class="member-cell">
-                <div id="profileAvatar" class="avatar" style="width:44px;height:44px;font-size:0.85rem">U</div>
-                <div class="member-meta">
-                  <span class="member-name" id="profileHeaderName">-</span>
-                  <span class="member-sub" id="verifiedEmailBadge">-</span>
-                </div>
-              </div>
-              <span id="profileRoleBadge" class="badge badge-blue">STUDENT</span>
-            </div>
+          <div id="profileEditCard" class="fl-card no-print hidden">
+            <h3 class="fl-formtitle">Edit details</h3>
+            <p id="verifiedEmailBadge" class="fl-formsub">-</p>
 
             <form id="registerForm" class="stack-form">
               <label>Full name
@@ -152,7 +131,7 @@
               </label>
               <div class="form-row">
                 <label>Roll number
-                  <input type="text" name="roll_no" class="mono" placeholder="24100BTCSE042" required />
+                  <input type="text" name="roll_no" inputmode="numeric" maxlength="9" pattern="\d{9}" title="9 digits, like 263200113" placeholder="263200113" required />
                 </label>
                 <label>Branch
                   <input type="text" name="branch" placeholder="CSE, ECE or DSAI" />
@@ -172,6 +151,11 @@
                   </button>
                 </div>
                 <input type="hidden" name="gender" id="regGenderInput" />
+              </div>
+              <div>
+                <span class="field-label" style="margin-bottom:8px">Gym days</span>
+                <div id="regDays"></div>
+                <p class="days-note">Rest days don&rsquo;t break your streak.</p>
               </div>
               <input type="hidden" name="email" id="regEmailInput" />
               <button type="submit" class="btn btn-primary btn-block">Save details</button>

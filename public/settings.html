@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="theme-color" content="#fffdf6" />
+  <meta name="theme-color" content="#fffaf8" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym — Settings</title>
-  <link rel="stylesheet" href="/styles.css?v=22" />
-  <script type="module" src="/admin.js?v=21"></script>
+  <link rel="stylesheet" href="/styles.css?v=24" />
+  <script type="module" src="/admin.js?v=22"></script>
 </head>
 <body data-page="settings">
   <div class="app-shell">
@@ -51,11 +51,10 @@
 
       <header class="page-header no-print">
         <div>
-          <div class="eyebrow">Manage</div>
           <h2>Settings</h2>
-          <p>Gym details, hours and Google sign-in.</p>
+          <p>How the gym runs</p>
         </div>
-        <div class="header-actions"><button id="adminLockBtn" class="btn btn-ghost btn-sm hidden"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Lock</span></button><div id="authUserPill" class="account hidden">
+        <div class="header-actions"><div id="authUserPill" class="account hidden">
           <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
             <span id="accountAvatar" class="account-avatar">U</span>
           </button>
@@ -73,15 +72,11 @@
       </header>
 
       <main class="container">
-        <div id="adminLockBox" class="card admin-lock">
-          <div class="lock-icon"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
-          <h2>Staff sign-in</h2>
-          <p class="muted-note mt-8">Enter the admin PIN to manage members and settings.</p>
-          <form id="adminUnlockForm" class="inline-form mt-24">
-            <input type="password" id="adminPinInput" class="search-pill mono" placeholder="PIN" inputmode="numeric" autocomplete="current-password" required />
-            <button type="submit" class="btn btn-primary">Unlock</button>
-          </form>
-          <div id="adminUnlockError" class="error-text hidden"></div>
+        <div id="adminLockBox" class="card admin-lock center hidden">
+          <div class="lock-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <h2>Admins only</h2>
+          <p id="lockText" class="muted-note mt-8">Sign in with the Google account that has admin access.</p>
+          <div class="btn-group mt-24" style="justify-content:center;"><a href="/" class="btn btn-primary btn-sm">Go to sign in</a></div>
         </div>
 
         <div id="adminDashboard" class="hidden settings-wrap">
@@ -150,13 +145,8 @@
               <div class="set-head"><span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><div><h3>Admin access</h3><p>Who can manage the gym</p></div></div>
               <label>Admin emails
                 <input type="text" id="setAdminEmails" placeholder="admin@iiitnr.edu.in, &hellip;" />
-                <span class="field-hint">These Google accounts open the admin screens automatically.</span>
+                <span class="field-hint">Always admins. To make someone a guard or admin, use Members.</span>
               </label>
-              <div class="pin-row">
-                <span class="quick-ic"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3"/><path d="m16 7 3 3"/></svg></span>
-                <div class="pin-text"><strong>Admin PIN</strong><span>&bull;&bull;&bull;&bull; &nbsp;Used for staff sign-in on shared devices</span></div>
-                <button type="button" id="changePinBtn" class="btn btn-ghost btn-sm">Change PIN</button>
-              </div>
             </section>
 
             <div class="save-bar" role="region" aria-label="Unsaved changes">

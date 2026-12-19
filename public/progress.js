@@ -1,4 +1,4 @@
-import { $, api, escapeHtml, fmtTime, initShell } from "/shared.js?v=21";
+import { $, api, escapeHtml, fmtTime, initShell, daysToSet } from "/shared.js?v=21";
 import { mascot } from "/mascot.js?v=21";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -64,22 +64,21 @@ function renderHero() {
   countUp($("prStreak"), s.currentStreak);
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const mood = trained.has(todayKey) ? "excited" : s.currentStreak >= 7 ? "lift" : s.currentStreak >= 3 ? "fired" : s.currentStreak ? "happy" : "sleepy";
-  $("prMascot").innerHTML = mascot(mood, { size: 76 });
-  $("prStreakLabel").textContent = s.currentStreak ? "day streak" : "No streak yet. Train today to start one.";
+  $("prMascot").innerHTML = mascot(mood, { size: 156 });
+  $("prStreakLabel").textContent = s.currentStreak ? "day streak" : "Train today to start your streak";
 
   const target = s.weeklyTarget || 3;
+  const plan = daysToSet(s.trainingDays);
   const done = s.thisWeekDays;
-  $("prWeekText").textContent = `${done}/${target}`;
-  const ring = $("prWeekRing");
-  const circ = 2 * Math.PI * 50;
-  ring.style.strokeDasharray = `${circ}`;
-  ring.style.strokeDashoffset = `${circ}`;
+  $("prWeekText").textContent = done;
+  $("prWeekOf").textContent = `of ${target} days this week`;
+  $("prGoal").textContent = `Goal: ${target} days a week`;
+  const bar = $("prWeekBar");
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      ring.style.strokeDashoffset = `${circ * (1 - Math.min(1, done / target))}`;
+      bar.style.width = `${Math.min(100, Math.round((done / target) * 100))}%`;
     })
   );
-  ring.classList.toggle("met", done >= target);
 
   const monday = new Date(today);
   monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
@@ -89,7 +88,7 @@ function renderHero() {
       d.setDate(monday.getDate() + i);
       const on = trained.has(keyOf(d));
       const isToday = d.getTime() === today.getTime();
-      return `<span class="wk-dot ${on ? "on" : ""} ${isToday ? "today" : ""}" style="--i:${i}">${label}</span>`;
+      return `<span class="wk-dot ${on ? "on" : ""} ${isToday ? "today" : ""} ${plan.size && !plan.has(i + 1) ? "rest" : ""}" style="--i:${i}">${label}</span>`;
     })
     .join("");
 }

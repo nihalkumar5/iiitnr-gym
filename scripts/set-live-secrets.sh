@@ -30,20 +30,11 @@ add FIREBASE_SERVICE_ACCOUNT < "$KEY"
 # 2. Session secret: random, nobody needs to know it
 openssl rand -hex 32 | tr -d '\n' | add SESSION_SECRET
 
-# 3. Admin PIN
-while true; do
-  read -r -s -p "Admin PIN (4-8 digits, screen pe nahi dikhega): " PIN; echo
-  [[ "$PIN" =~ ^[0-9]{4,8}$ ]] && break
-  echo "Sirf 4 se 8 digit."
-done
-printf '%s' "$PIN" | add ADMIN_PIN
-unset PIN
-
-# 4. Admin emails
+# 3. Admin emails
 read -r -p "Admin emails (comma se alag, jaise a@iiitnr.edu.in,b@gmail.com): " EMAILS
 printf '%s' "$EMAILS" | add ADMIN_EMAILS
 
-# 5. Firebase web API key (Project settings -> General -> IIIT-NR Gym web -> apiKey)
+# 4. Firebase web API key (Project settings -> General -> IIIT-NR Gym web -> apiKey)
 while true; do
   read -r -p "Firebase web apiKey (AIza... se shuru): " APIKEY
   [[ "$APIKEY" == AIza* ]] && break
