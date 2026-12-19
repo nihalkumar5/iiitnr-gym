@@ -17,6 +17,7 @@ import {
   cleanTrainingDays,
   computeStreaks,
 } from "./lib/util.mjs";
+import { gateApi, gateSignIn } from "./lib/gate.mjs";
 import { CALLBACK_PAGE, googleStartUrl, verifyGoogleIdToken } from "./lib/google.mjs";
 import { isPushSubscription, sendPush, vapidKeys } from "./lib/push.mjs";
 import { store } from "./lib/store/index.mjs";
@@ -268,7 +269,7 @@ async function photoMapFor(rows) {
 
 // Google says who they are; this says whether they may come in, makes their
 // member record the first time, and starts their session.
-async function finishSignIn(res, fbUser, settings) {
+async function finishSignIn(res, fbUser, settings, gate = "") {
   const listedAdmin = settings.adminEmails.includes(String(fbUser.email).toLowerCase());
   let student = await store.findStudentForUser(fbUser.sub, fbUser.email);
 
@@ -302,7 +303,7 @@ async function finishSignIn(res, fbUser, settings) {
     await broadcastUpdate("student-added");
   }
 
-  res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": sessionCookie(fbUser) });
+  res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": [sessionCookie(fbUser), gateCookie(gate)] });
   res.end(JSON.stringify({ user: fbUser, student }));
 }
 // Students need a college account. Admins and gate guards may use any Google account.
@@ -317,6 +318,9 @@ const SESSION_SECONDS = 30 * 24 * 3600;
 const sessionCookie = ({ sub, email, name, picture }) =>
   `iiitnr_gym_session=${encodeURIComponent(signToken({ sub, email, name, picture }, SESSION_SECONDS))}; Path=/; HttpOnly; SameSite=Lax${SECURE_COOKIE}; Max-Age=${SESSION_SECONDS}`;
 
+// The hostel side of the same sign-in, sealed (lib/gate.mjs). Empty clears it.
+const gateCookie = (value) => `gym_gate=${value}; Path=/api/; HttpOnly; SameSite=Lax${SECURE_COOKIE}; Max-Age=${value ? SESSION_SECONDS : 0}`;
+
 function googleClientFor(settings) {
   return (
     process.env.GOOGLE_CLIENT_ID ||
@@ -324,11 +328,13 @@ function googleClientFor(settings) {
   );
 }
 // One nonce per browser, kept a while so two tabs or a retry don't cancel each other
+// Google is given its hash, so the value itself can vouch for the token later (Firebase asks for it)
+const nonceFor = (n) => (n ? crypto.createHash("sha256").update(n).digest("hex") : "");
 function signInNonce(req, res) {
   const had = verifyToken(parseCookies(req).gym_nonce)?.n;
   const n = had || crypto.randomBytes(18).toString("base64url");
   res.setHeader("Set-Cookie", `gym_nonce=${encodeURIComponent(signToken({ n }, 3600))}; Path=/; HttpOnly; SameSite=Lax${SECURE_COOKIE}; Max-Age=3600`);
-  return n;
+  return nonceFor(n);
 }
 
 // The front desk only needs to know who someone is, so that is all it gets.
@@ -491,6 +497,15 @@ async function handleApi(req, res, url) {
   const method = req.method;
 
   // ---------------- FIREBASE GOOGLE AUTH ----------------
+  if (pathname === "/api/gate" || pathname.startsWith("/api/gate/")) {
+    const ctx = await getAuthContext(req);
+    if (!ctx.user) return sendJson(res, 401, { error: "Sign in first" });
+    const body = method === "POST" ? await readJsonBody(req) : {};
+    const out = await gateApi(method, pathname.slice("/api/gate".length) || "/", parseCookies(req).gym_gate, String(ctx.user.email).toLowerCase(), body || {});
+    if (out.cookie) res.setHeader("Set-Cookie", gateCookie(out.cookie));
+    return sendJson(res, out.status, out.body);
+  }
+
   if (pathname === "/api/auth/me" && method === "GET") {
     const ctx = await getAuthContext(req);
     // Someone who uses the app stays signed in: the month starts over every day they do
@@ -581,9 +596,10 @@ async function handleApi(req, res, url) {
     const settings = await getSettingsMap();
     const body = await readJsonBody(req);
     const way = body.way === "screen" ? "screen" : "tab";
+    const nonce = verifyToken(parseCookies(req).gym_nonce)?.n;
     let who;
     try {
-      who = await verifyGoogleIdToken(body.idToken, { clientId: googleClientFor(settings), nonce: verifyToken(parseCookies(req).gym_nonce)?.n });
+      who = await verifyGoogleIdToken(body.idToken, { clientId: googleClientFor(settings), nonce: nonceFor(nonce) });
     } catch (err) {
       logRefusal(way, err.message);
       return sendJson(res, 403, { error: err.message });
@@ -592,13 +608,13 @@ async function handleApi(req, res, url) {
       logRefusal(way, "not a college account", who.email);
       return sendJson(res, 403, { error: `${who.email} isn't a college account. Choose your @${ALLOWED_DOMAIN} one.`, wrongAccount: true });
     }
-    return finishSignIn(res, who, settings);
+    return finishSignIn(res, who, settings, await gateSignIn(body.idToken, nonce, who.email));
   }
 
   if (pathname === "/api/auth/logout" && method === "POST") {
     res.writeHead(200, {
       "Content-Type": "application/json; charset=utf-8",
-      "Set-Cookie": `iiitnr_gym_session=; Path=/; HttpOnly; SameSite=Lax${SECURE_COOKIE}; Max-Age=0`,
+      "Set-Cookie": [`iiitnr_gym_session=; Path=/; HttpOnly; SameSite=Lax${SECURE_COOKIE}; Max-Age=0`, gateCookie("")],
     });
     res.end(JSON.stringify({ ok: true }));
     return;
@@ -1659,7 +1675,7 @@ export async function handler(req, res) {
 
 // On Vercel the platform calls handler(); run a server only when started directly
 if (!process.env.VERCEL && process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  http.createServer(handler).listen(PORT, "0.0.0.0", () => {
+  http.createServer(handler).listen(PORT, process.env.HOST || "0.0.0.0", () => {
     console.log(`IIIT-NR Gym Entry/Exit App running at http://localhost:${PORT} (data: ${store.kind})`);
   });
 }

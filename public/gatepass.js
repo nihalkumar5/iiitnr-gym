@@ -1,11 +1,10 @@
-import { $, escapeHtml, icon, initShell, showDialog, toast } from "/shared.js?v=32";
+import { $, api, escapeHtml, icon, initShell, showDialog, toast } from "/shared.js?v=32";
 
 // Hostel gate pass: ask, wait for the warden, show the QR at the gate, come back.
 //
-// PREVIEW. The real passes live on the college's own server, which doesn't take requests
-// from this app yet. So `gate` below keeps one made-up pass in this tab, the screen says
-// so, and its QR is stamped. The fields are named as the college's API names them
-// (/student/gatepass/...): connecting means making `gate` call our server, not new screens.
+// The passes are the college's: our server asks theirs (lib/gate.mjs). Until that is
+// switched on, `preview` below plays the other side with one made-up pass in this tab,
+// the screen says so, and its QR is stamped.
 const root = $("gpRoot");
 const COLLEGE_APP = "https://iiitnr-app.iiitnr.ac.in/";
 const DAY = 86_400_000;
@@ -25,7 +24,7 @@ const day = (d) => {
 const typeName = (t) => (t === "home" ? "Home pass" : "Day pass");
 const pax = (pose) => `<img src="/rep/pax-${pose}.webp" alt="" />`; // the gate pass's own character: a suitcase on its way home
 
-const gate = {
+const preview = {
   read() {
     try {
       return JSON.parse(sessionStorage.getItem("gatePreview")) || [];
@@ -72,9 +71,26 @@ const draft = { type: "home", location: "", purpose: "", from: dayKey(new Date()
 const stateOf = (p) =>
   p.isRejected ? "rejected" : !p.approved ? "waiting" : p.scannedOut ? (new Date(p.approvedTo) < new Date() ? "late" : "out") : "ready";
 
-function load() {
+let mode = "";
+let loading = false;
+async function load() {
+  if (loading) return;
+  loading = true;
   const was = data?.data;
-  data = gate.now();
+  try {
+    const got = await api("/api/gate");
+    mode = got.mode;
+    if (mode === "preview") data = preview.now();
+    else if (mode === "live") data = { ...got, rules: got.rules || data?.rules };
+    else {
+      data = null;
+      return message(mode);
+    }
+  } catch (err) {
+    return data ? undefined : message("offline", err.message); // keep what is on screen; the next try may work
+  } finally {
+    loading = false;
+  }
   const p = data.data;
   if (was && !p) {
     const last = data.history.find((h) => h.id === was.id);
@@ -86,12 +102,24 @@ function load() {
   render();
 }
 
+// When there is no pass screen to show
+function message(why, detail = "") {
+  shown = why;
+  const [pose, title, text, button] = {
+    signin: ["happy", "One more sign-in", "Choose your college account once, and your gate pass opens here too.", "Continue with Google"],
+    unknown: ["sad", "You're not on the hostel list", "The hostel doesn't have this email. Ask your warden to add it, then sign in again.", ""],
+    failed: ["sad", "The hostel didn't answer", "Your gym pass is fine. Sign in once more to try the gate pass again.", "Try again"],
+    inactive: ["sad", "Your hostel account is off", "Ask your warden to switch it on, then sign in again.", ""],
+  }[why] || ["sad", "Can't reach the hostel", detail || "Try again in a minute.", "Try again"];
+  root.innerHTML = `<div class="gp-empty">${pax(pose)}<strong>${title}</strong><p>${escapeHtml(text)}</p>${button ? `<button type="button" class="gp-go" data-do="${why === "signin" || why === "failed" ? "signin" : "again"}">${button}</button>` : ""}</div>`;
+}
+
 function render(force = false) {
   const p = data.data;
   const key = p ? `${p.id}:${stateOf(p)}` : `ask:${data.history.length}`;
   if (key === shown && !force) return;
   shown = key;
-  root.innerHTML = `<div class="gp-main">${previewNote()}${p ? passView(p) + stepsView(p) : askView()}</div><div class="gp-side">${historyView()}</div>`;
+  root.innerHTML = `<div class="gp-main">${mode === "preview" ? previewNote() : ""}${p ? passView(p) + (mode === "preview" ? stepsView(p) : "") : askView()}</div><div class="gp-side">${historyView()}</div>`;
   if (p) drawQr();
   else syncAsk();
 }
@@ -179,11 +207,13 @@ root.addEventListener("submit", async (e) => {
   busy = true;
   syncAsk();
   try {
-    gate.ask({ type: draft.type, purpose: draft.purpose.trim(), location: draft.location.trim(), approvedFrom: from.toISOString(), approvedTo: to.toISOString() });
+    const pass = { type: draft.type, purpose: draft.purpose.trim(), location: draft.location.trim(), approvedFrom: from.toISOString(), approvedTo: to.toISOString() };
+    if (mode === "preview") preview.ask(pass);
+    else await api("/api/gate", { method: "POST", body: JSON.stringify(pass) });
     draft.risk = false;
     draft.location = draft.purpose = "";
     busy = false;
-    load();
+    await load();
     scrollTo({ top: 0, behavior: "smooth" });
   } catch (err) {
     busy = false;
@@ -220,9 +250,9 @@ function passView(p) {
 function qrImage() {
   if (typeof window.qrcode !== "function") return "";
   const qr = window.qrcode(0, "M");
-  qr.addData("SAMPLE - NOT A GATE PASS");
+  qr.addData(mode === "live" ? data.data.id : "SAMPLE - NOT A GATE PASS"); // the gate scans the pass's id
   qr.make();
-  return `<img src="${qr.createDataURL(8, 16)}" alt="Sample QR, not a real pass" /><em class="gp-stamp">Sample</em>`;
+  return `<img src="${qr.createDataURL(8, 16)}" alt="Gate pass QR" />${mode === "live" ? "" : `<em class="gp-stamp">Sample</em>`}`;
 }
 function drawQr() {
   if ($("gpQr")) $("gpQr").innerHTML = qrImage();
@@ -277,14 +307,24 @@ root.addEventListener("click", async (e) => {
     $(b.dataset.fill === "location" ? "gpWhere" : "gpWhy").value = b.dataset.text;
     $("gpErr").textContent = "";
     syncAsk();
+  } else if (b.dataset.do === "again") load();
+  else if (b.dataset.do === "signin") {
+    b.disabled = true;
+    sessionStorage.setItem("afterSignIn", "/gatepass");
+    location.assign("/api/auth/google/start");
   } else if (b.dataset.do === "qr") bigQr();
   else if (b.dataset.do === "cancel") {
     if (!(await showDialog({ title: "Cancel this pass?", message: "You can ask for a new one afterwards.", tone: "danger", confirmText: "Cancel pass", cancelText: "Keep it" }))) return;
-    gate.act("cancel");
-    toast("Pass cancelled");
+    try {
+      if (mode === "preview") preview.act("cancel");
+      else await api(`/api/gate/${data.data.id}/cancel`, { method: "PUT" });
+      toast("Pass cancelled");
+    } catch (err) {
+      toast(err.message, "error");
+    }
     load();
   } else if (b.dataset.act) {
-    gate.act(b.dataset.act);
+    preview.act(b.dataset.act);
     load();
   }
 });
@@ -292,4 +332,7 @@ root.addEventListener("click", async (e) => {
 initShell("gatepass", null, (auth) => {
   if (!auth.user) return location.replace("/");
   load();
+  // Waiting for the warden or the gate: look often. With no pass open there is nothing to wait for.
+  setInterval(() => document.visibilityState === "visible" && mode === "live" && data?.data && load(), 6000);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && mode === "live" && load());
 });
