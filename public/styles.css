@@ -1,12 +1,9 @@
-@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap");
 /* ==========================================================================
    IIIT-NR Gym — Design System
    Type: Geist (UI) + Geist Mono (numbers, codes, times)
    Palette: "Energy Orange" — cream-white surfaces, navy text, orange brand + gradient hero cards
    ========================================================================== */
 
-@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter+Tight:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap");
-@import url("https://api.fontshare.com/v2/css?f[]=satoshi@500,700,900&display=swap");
 
 :root {
   /* Neutrals */
@@ -6819,20 +6816,21 @@ body[data-page="settings"] .settings-wrap > .theme-set { margin: 0; }
 .ob-presets button b { font: 800 0.95rem/1.1 var(--fl-font); letter-spacing: -0.02em; }
 .ob-presets button small { font: 600 0.7rem/1.2 var(--fl-font); color: var(--ink-3); }
 .ob-presets button:active { transform: scale(0.96); }
-.ob-presets button.on { border-color: var(--ink); background: var(--fl-lime); }
+.ob-presets button.on { border-color: var(--ink); background: var(--fl-lime); color: #1c1917; }
 .ob-presets button.on small { color: rgba(28, 25, 23, 0.65); }
-@media (max-width: 420px) { .ob-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* the days: lime when picked, with a tick that pops; a moon on rest days */
+/* phones (up to the 430px Pro Max) get two columns; four fit once the column is 512px wide */
+@media (max-width: 560px) { .ob-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* the days: lime when picked, with a tick that pops; rest days say so where there's room */
 .ob .ob-week.days { gap: 7px; }
 .ob .ob-week.days button { position: relative; height: 96px; border: 2px solid transparent; border-radius: 22px; background: var(--fl-grey); color: var(--ink); transition: background 0.2s, border-color 0.2s; }
 .ob .ob-week.days button.on { background: var(--fl-lime); border-color: var(--ink); color: #1c1917; }
 .ob .ob-week.days button.on small { color: rgba(28, 25, 23, 0.7); }
-.ob .ob-week.days button::after { content: ""; position: absolute; top: 7px; right: 7px; width: 18px; height: 18px; border-radius: 50%; background: #1c1917 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cbf266' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 11px no-repeat; transform: scale(0); transition: transform 0.3s cubic-bezier(0.34, 1.6, 0.6, 1); }
+.ob .ob-week.days button::after { content: ""; position: absolute; z-index: 1; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; box-shadow: 0 0 0 2.5px #fff; background: #1c1917 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cbf266' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 11px no-repeat; transform: scale(0); transition: transform 0.3s cubic-bezier(0.34, 1.6, 0.6, 1); }
 .ob .ob-week.days button.on::after { transform: scale(1); }
 .ob .ob-week.days button[data-rest] small::after { content: " · rest"; }
 .ob .ob-week.days button.pop { animation: ob-pop 0.35s cubic-bezier(0.34, 1.6, 0.6, 1); }
 @keyframes ob-pop { 40% { transform: scale(1.08); } }
-@media (max-width: 420px) { .ob .ob-week.days button[data-rest] small::after { content: ""; } .ob .ob-week.days button { height: 84px; border-radius: 18px; } }
+@media (max-width: 560px) { .ob .ob-week.days button[data-rest] small::after { content: ""; } .ob .ob-week.days button { height: 84px; border-radius: 18px; } }
 /* a barbell that loads a plate for every day */
 .ob-load { margin-top: 18px; padding: 16px; border-radius: 22px; background: var(--fl-grey); }
 .ob-bar { display: flex; align-items: center; justify-content: center; height: 64px; }
@@ -6848,7 +6846,11 @@ body[data-page="settings"] .settings-wrap > .theme-set { margin: 0; }
 .ob-load p strong { color: var(--ink); font-weight: 800; }
 html[data-theme="dark"] .ob-pole, html[data-theme="dark"] .ob-side::after { background: #f6f2ee; }
 html[data-theme="dark"] .ob-side i.on { background: #f6f2ee; }
+html[data-theme="dark"] .ob-side i.on:nth-child(odd) { background: #ff7a1a; }
 html[data-theme="dark"] .ob-side i { background: rgba(255, 255, 255, 0.1); }
+html[data-theme="dark"] .ob .ob-week.days button::after { box-shadow: 0 0 0 2.5px #1b1816; }
+/* the tick follows the pink look */
+html[data-look="her"] .ob .ob-week.days button::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff9fd2' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
 
 /* ============ Profile ============
    Phone: ID card, then the form when it's open, then settings.

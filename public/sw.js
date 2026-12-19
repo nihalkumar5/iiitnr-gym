@@ -4,13 +4,13 @@ const SHELL = "shell-v22"; // bump when a picture changes: pictures are kept unt
 const MINE = "mine-v1"; // this student's own data; wiped on sign-out
 const PAGES = ["/", "/progress", "/profile"];
 const FILES = [
-  "/styles.css?v=105", "/student.js?v=52", "/progress.js?v=26", "/profile.js?v=33",
-  "/shared.js?v=32", "/mascot.js?v=23", "/onboarding.js?v=28", "/buddies.js?v=7", "/vendor/qrcode.min.js",
+  "/styles.css?v=106", "/student.js?v=53", "/progress.js?v=26", "/profile.js?v=33",
+  "/shared.js?v=32", "/mascot.js?v=23", "/onboarding.js?v=29", "/buddies.js?v=7", "/vendor/qrcode.min.js",
   "/iiitnr-logo.png", "/iiitnr-mark.webp", "/icon-192.png", "/icon-192.png?v=4", "/icon-512.png?v=4", "/manifest.json",
   "/rep/rep-happy.webp", "/rep/pax-happy.webp", "/rep/rep-press-still.webp", "/rep/pax-wave-still.webp", "/rep/rep-giant.webp", "/rep/rep-excited.webp", "/rep/rep-sleepy.webp", "/rep/rep-fired.webp",
   "/rep/disk-happy.webp", "/rep/sip-happy.webp", "/rep/twins-happy.webp",
 ];
-const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com", "api.fontshare.com", "cdn.fontshare.com"];
+const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 const SAVED_API = ["/api/auth/me", "/api/status", "/api/me/activity"];
 
 self.addEventListener("install", (e) => {
