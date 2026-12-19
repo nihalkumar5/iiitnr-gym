@@ -6221,13 +6221,20 @@ html[data-theme="dark"] .bd-err { color: #ffb0a8; }
 .bs-lines button { min-height: 56px; padding: 12px 18px; border: 0; border-radius: 99px; background: #fff; color: #1c1917; font: 700 1.1rem/1.2 var(--fl-font); letter-spacing: -0.02em; cursor: pointer; transition: transform 0.35s var(--ease-ios), opacity 0.25s, background 0.15s; }
 .bs-lines button:hover { background: #cbf266; }
 .bd-sheet.open .bs-lines button { animation: bd-say 0.5s calc(0.08s + var(--i) * 0.05s) var(--spring) backwards; }
-.bd-sheet.sending .bs-lines button { opacity: 0.35; }
-.bd-sheet.sending .bs-lines button.go { opacity: 1; background: #cbf266; transform: scale(1.04); }
+/* sent: the line takes off, the rest steps back; the buddy's button answers with a pop */
+.bd-sheet.sending .bs-lines button { animation: none !important; opacity: 0.25; transform: scale(0.97); }
+.bd-sheet.sending .bs-lines button.go { opacity: 1; background: #cbf266; color: #1c1917; animation: bd-fly 0.38s cubic-bezier(0.5, 0, 0.75, 0) both !important; }
+.bd-sheet.sending .bs-panel { transition: transform 0.28s var(--ease-ios), opacity 0.22s ease-in; }
+@keyframes bd-fly { 25% { transform: scale(1.04); opacity: 1; } 100% { transform: translateY(-120px) scale(0.86); opacity: 0; } }
+.just-sent .bd-sent { animation: bd-pop 0.4s var(--spring) both; }
+.just-sent .bd-sent .ico { color: var(--bd-in); }
+@keyframes bd-pop { from { opacity: 0; transform: scale(0.7); } }
+.bd-ping:active, .bd-yes:active, .bd-replies button:active { transform: scale(0.94); transition-duration: 0.06s; }
 html[data-theme="dark"] .bs-panel { background: #2a2e5c; color: #f6f2ee; }
 @keyframes bd-in { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes bd-say { from { opacity: 0; transform: scale(0.8); } }
 @keyframes bd-ring { 25% { transform: rotate(-16deg); } 60% { transform: rotate(13deg); } }
-@media (prefers-reduced-motion: reduce) { .bd-form, .bd-said.new p, .bd-sheet.open .bs-lines button, .bd-ping:hover .ico { animation: none; } .bs-panel { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .bd-form, .bd-said.new p, .bd-sheet.open .bs-lines button, .bd-sheet.sending .bs-lines button.go, .just-sent .bd-sent, .bd-ping:hover .ico { animation: none !important; } .bs-panel { transition: none; } }
 /* Profile styles every label as a stacked form field; these rows are switches */
 .notify-set label.ns-row { flex-direction: row; align-items: center; gap: 14px; margin: 0; padding: 14px 16px; text-align: left; font: inherit; }
 .notify-set .ns-text { align-items: flex-start; }
