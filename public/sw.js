@@ -1,6 +1,6 @@
 // Makes the site an app: it opens without a connection, and a student's pass
 // still shows at the gate when the network doesn't.
-const SHELL = "shell-v12"; // bump when a picture changes: pictures are kept until then
+const SHELL = "shell-v13"; // bump when a picture changes: pictures are kept until then
 const MINE = "mine-v1"; // this student's own data; wiped on sign-out
 const PAGES = ["/", "/progress", "/profile"];
 const FILES = [
