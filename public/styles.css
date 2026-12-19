@@ -6785,3 +6785,8 @@ html[data-theme="dark"] .sp-name { color: #f6f2ee; }
 html[data-theme="dark"] .sp-bar { background: rgba(255, 255, 255, 0.12); }
 html[data-theme="dark"] .sp-bar i { background: #cbf266; }
 @media (prefers-reduced-motion: reduce) { .sp-icon, .sp-shine, .sp-name, .sp-bar, .sp-bar i { animation: none !important; } }
+
+/* Settings: the same 20px gap between every card, top to bottom */
+body[data-page="settings"] .settings-wrap { display: grid; gap: 20px; }
+body[data-page="settings"] .settings-wrap > .theme-set { margin: 0; }
+@media (max-width: 1023px) { body[data-page="settings"] .settings-wrap { gap: 14px; } }
