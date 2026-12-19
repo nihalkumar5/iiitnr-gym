@@ -504,7 +504,10 @@ async function loadWeekSummary() {
 }
 
 // ---- Install as an app (phones only: a computer is never asked) ----
-const isApp = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isApp = () =>
+  window.matchMedia("(display-mode: standalone)").matches ||
+  navigator.standalone === true ||
+  document.referrer.startsWith("android-app://");
 const isAndroid = /android/i.test(navigator.userAgent);
 const isIos = !isAndroid && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 // The APK lives on the site itself. Android asks once to allow installs from the browser.
@@ -752,7 +755,13 @@ async function getFirebaseAuth() {
     import("https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js"),
   ]);
 
-  const app = getApps().length ? getApps()[0] : initializeApp(state.firebaseConfig);
+  const fbConfig = { ...state.firebaseConfig };
+  // Popup inside the Android TWA APK works best against Firebase's native authDomain
+  if (isApp() && fbConfig.projectId && fbConfig.authDomain === location.host) {
+    fbConfig.authDomain = `${fbConfig.projectId}.firebaseapp.com`;
+  }
+
+  const app = getApps().length ? getApps()[0] : initializeApp(fbConfig);
   const auth = authMod.getAuth(app);
   state.firebaseAuthInstance = { auth, authMod };
   return state.firebaseAuthInstance;
@@ -800,14 +809,14 @@ async function signInWithCollegeGoogle({ staff = false } = {}) {
     const { auth, authMod } = await getFirebaseAuth();
     const provider = new authMod.GoogleAuthProvider();
     provider.setCustomParameters(picker);
-    if (state.sameScreen) {
+    if (state.sameScreen && !isApp()) {
       // Same screen: Google's page replaces this one, then brings them back;
       // loadAuth() picks the result up with getRedirectResult
       sessionStorage.setItem("fb_redir_pending", "1");
       await authMod.signInWithRedirect(auth, provider);
       return;
     }
-    // Google's pop-up: works everywhere without extra setup
+    // Google's pop-up: proper overlay inside APK and web browsers
     const cred = await authMod.signInWithPopup(auth, provider);
     await completeFirebaseLogin(cred.user, auth, authMod);
   } catch (err) {
