@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon-192.png?v=4" type="image/png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4" />
+  <meta name="apple-mobile-web-app-title" content="IIITNR Pass" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <title>IIITNR Pass — Gate pass</title>
+  <script>
+    (function (d) {
+      try {
+        var t = localStorage.getItem("theme") || "auto";
+        if (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) d.dataset.theme = "dark";
+      } catch (e) {}
+    })(document.documentElement);
+  </script>
+  <link rel="stylesheet" href="/styles.css?v=103" />
+  <script src="/vendor/qrcode.min.js" defer></script>
+  <script type="module" src="/gatepass.js?v=1"></script>
+</head>
+<body data-page="gatepass">
+  <div class="app-shell">
+    <aside class="sidebar no-print">
+      <div class="brand">
+        <div class="brand-icon brand-seal"><img src="/iiitnr-logo.png" alt="IIIT Naya Raipur" width="40" height="40" /></div>
+        <div>
+          <h1 id="sidebarGymName">IIIT-NR Gym</h1>
+          <p class="subtitle">Entry &amp; exit</p>
+        </div>
+      </div>
+
+      <div class="nav-label">Menu</div>
+      <nav id="sidebarNav" class="nav-list" aria-label="Main"></nav>
+
+      <div class="sidebar-footer">
+        <div class="occupancy-widget">
+          <div class="occupancy-widget-top">
+            <span>Inside now</span>
+            <span class="pulse-dot"></span>
+          </div>
+          <div class="occupancy-widget-val">
+            <span id="sidebarInside">0</span>
+            <small id="sidebarCap">inside</small>
+          </div>
+          <div class="progress-track">
+            <div id="sidebarBar" class="progress-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <nav id="mobileNav" class="mobile-nav no-print" aria-label="Main"></nav>
+
+      <header class="page-header no-print">
+        <div>
+          <h2>Gate pass</h2>
+          <p>Going home, or out for the day</p>
+        </div>
+        <div class="header-actions"><div id="authUserPill" class="account hidden">
+          <button type="button" id="accountBtn" class="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">
+            <span id="accountAvatar" class="account-avatar">U</span>
+          </button>
+          <div id="accountMenu" class="account-menu" role="menu">
+            <div class="account-menu-head">
+              <span id="accountAvatarLg" class="account-avatar lg">U</span>
+              <div class="account-who"><strong id="accountName">Member</strong><span id="authUserEmail"></span></div>
+            </div>
+            <a href="/?view=pass" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h3v3"/></svg><span>My pass</span></a>
+            <a href="/progress" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Progress</span></a>
+            <a href="/profile" role="menuitem"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profile and ID card</span></a>
+            <button type="button" id="logoutBtn" role="menuitem" class="danger"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg><span>Sign out</span></button>
+          </div>
+        </div></div>
+      </header>
+
+      <main class="container">
+        <div id="gpRoot" class="gp" aria-live="polite"><p class="gp-wait">Getting your pass&hellip;</p></div>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

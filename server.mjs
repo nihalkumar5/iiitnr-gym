@@ -17,6 +17,7 @@ import {
   cleanTrainingDays,
   computeStreaks,
 } from "./lib/util.mjs";
+import { gateApi, gateReady } from "./lib/gate.mjs";
 import { CALLBACK_PAGE, googleStartUrl, verifyGoogleIdToken } from "./lib/google.mjs";
 import { isPushSubscription, sendPush, vapidKeys } from "./lib/push.mjs";
 import { store } from "./lib/store/index.mjs";
@@ -491,6 +492,13 @@ async function handleApi(req, res, url) {
   const method = req.method;
 
   // ---------------- FIREBASE GOOGLE AUTH ----------------
+  if (pathname.startsWith("/api/gate/") || pathname === "/api/gate") {
+    const ctx = await getAuthContext(req);
+    if (!ctx.student) return sendJson(res, 401, { error: "Sign in first" });
+    const body = method === "GET" ? {} : await readJsonBody(req);
+    return sendJson(res, ...gateApi(method, pathname.slice("/api/gate".length) || "/", String(ctx.student.id), body || {}));
+  }
+
   if (pathname === "/api/auth/me" && method === "GET") {
     const ctx = await getAuthContext(req);
     // Someone who uses the app stays signed in: the month starts over every day they do
@@ -527,6 +535,7 @@ async function handleApi(req, res, url) {
       sameScreen,
       firebaseConfig,
       googleClientId,
+      gatePass: gateReady() ? "here" : "", // otherwise the college's own app opens
       // On only once this site is listed in the client's "Authorized JavaScript origins"
       googlePopup: Boolean(googleClientId) && process.env.GOOGLE_POPUP === "1",
       allowedDomain: ALLOWED_DOMAIN,
@@ -1586,6 +1595,7 @@ function serveStatic(req, res, url) {
     "/gate": "/gate.html",
     "/history": "/history.html",
     "/progress": "/progress.html",
+    "/gatepass": "/gatepass.html",
     "/live": "/live.html",
     "/members": "/members.html",
     "/settings": "/settings.html",

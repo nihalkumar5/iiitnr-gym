@@ -25,6 +25,8 @@ const ICON_PATHS = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
   history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+  gate: '<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5.5h4V20"/>',
+  passes: '<rect x="3.5" y="7" width="11" height="14" rx="3"/><path d="M8.5 3.5h9a3 3 0 0 1 3 3v10"/><path d="m6.6 13.8 1.9 1.9 3-3.4"/>',
   shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2 2 4-4"/>',
   lock: '<rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
   camera: '<path d="M14.5 4h-5L7.5 6.5H5A2 2 0 0 0 3 8.5v9A2 2 0 0 0 5 19.5h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2.5z"/><circle cx="12" cy="13" r="3.5"/>',
@@ -346,6 +348,9 @@ function addNotifySettings() {
   });
 }
 
+// Back to "Which pass?": always the last one, whichever pass they are in
+const ALL_PASSES = { href: "/?passes", key: "passes", label: "All passes", short: "Passes", icon: "passes" };
+
 // Each role gets its own set of screens. `mobile: false` keeps an item
 // in the desktop sidebar only, so the phone tab bar stays at 5 or fewer.
 const NAV_BY_ROLE = {
@@ -354,6 +359,13 @@ const NAV_BY_ROLE = {
     { href: "/", key: "home", label: "Home", short: "Home", icon: "pass" },
     { href: "/progress", key: "progress", label: "Progress", short: "Progress", icon: "chart" },
     { href: "/profile", key: "profile", label: "Profile", short: "Profile", icon: "user" },
+    ALL_PASSES,
+  ],
+  // In the hostel's gate pass (/gatepass)
+  gate: [
+    { href: "/gatepass", key: "gatepass", label: "Gate pass", short: "Home", icon: "gate" },
+    { href: "/profile", key: "profile", label: "Profile", short: "Profile", icon: "user" },
+    ALL_PASSES,
   ],
   // A guard only lets people in: no pass, progress or profile of their own
   gatekeeper: [
@@ -367,12 +379,13 @@ const NAV_BY_ROLE = {
     { href: "/members", key: "members", label: "Members", short: "Members", icon: "users" },
     { href: "/history", key: "history", label: "History", short: "History", icon: "history" },
     { href: "/settings", key: "settings", label: "Settings", short: "Settings", icon: "shield" },
+    ALL_PASSES,
   ],
 };
 
 // A member who trains in the women's hours gets her own colours and Rep's violet kit.
 // Remembered on the device so the page opens in the right look straight away.
-const LOOK_PAGES = new Set(["home", "progress", "profile"]);
+const LOOK_PAGES = new Set(["home", "progress", "profile", "gatepass"]);
 export function applyLook(gender) {
   const her = gender === "Female";
   if (her) document.documentElement.dataset.look = "her";
@@ -600,6 +613,7 @@ function renderNavForRole(activeKey, authData) {
   const myGym = both && LOOK_PAGES.has(activeKey) && !new URLSearchParams(location.search).has("roll");
   if (both) renderSideSwitch(myGym);
   if (myGym) role = "student";
+  if (activeKey === "gatepass" && authData?.user) role = "gate";
   const items = NAV_BY_ROLE[role].map((i) => (myGym && i.href === "/" ? { ...i, href: MY_GYM } : i));
   const link = (item, cls, label) => {
     const isActive = item.key === activeKey;
@@ -609,7 +623,7 @@ function renderNavForRole(activeKey, authData) {
   let mobileHtml = items.filter((i) => i.mobile !== false).map((i) => link(i, "mobile-tab", i.short)).join("");
 
   const label = document.querySelector(".sidebar .nav-label");
-  if (label) label.textContent = role === "admin" ? "Admin" : role === "gatekeeper" ? "Front desk" : myGym ? "My gym" : "Menu";
+  if (label) label.textContent = role === "admin" ? "Admin" : role === "gatekeeper" ? "Front desk" : role === "gate" ? "Gate pass" : myGym ? "My gym" : "Menu";
 
   if ($("sidebarNav")) $("sidebarNav").innerHTML = linksHtml;
   if ($("mobileNav")) $("mobileNav").innerHTML = mobileHtml;
@@ -629,8 +643,20 @@ function addApkMenuItem() {
   menu.insertBefore(a, menu.querySelector(".theme-pick") || document.getElementById("logoutBtn"));
 }
 
+function addPassesItem() {
+  const menu = document.getElementById("accountMenu");
+  if (!menu || menu.querySelector(".passes-item")) return;
+  const a = document.createElement("a");
+  a.href = ALL_PASSES.href;
+  a.className = "passes-item";
+  a.setAttribute("role", "menuitem");
+  a.innerHTML = `${icon("passes", "ico-sm")}<span>All passes</span>`;
+  menu.querySelector(".account-menu-head").after(a);
+}
+
 function fillAccountMenu(authData) {
   addApkMenuItem();
+  addPassesItem();
   const wrap = document.getElementById("authUserPill");
   if (!wrap || !authData?.user) return;
   const name = authData.student?.name || authData.user.name || authData.user.email;
