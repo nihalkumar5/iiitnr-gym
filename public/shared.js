@@ -106,6 +106,30 @@ export function renderGenderBadge(gender) {
   return `<span class="badge badge-gray">Not set</span>`;
 }
 
+// The service worker (sw.js) answers with saved data when the network is gone
+function setOffline(off) {
+  if (document.documentElement.classList.contains("is-offline") === off) return;
+  document.documentElement.classList.toggle("is-offline", off);
+  let bar = document.getElementById("offlineBar");
+  if (off && !bar) {
+    bar = document.createElement("p");
+    bar.id = "offlineBar";
+    bar.setAttribute("role", "status");
+    bar.textContent = "No internet. Your pass still works.";
+    document.body.prepend(bar);
+  }
+  if (!off) bar?.remove();
+}
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+  // First visit: the worker starts after the page has loaded, so hand it the pass to save
+  if (!navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener("controllerchange", async () => {
+      for (const u of ["/api/auth/me", "/api/status", "/api/me/activity"]) await fetch(u).catch(() => {});
+    }, { once: true });
+  }
+}
+
 export async function api(url, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (options.body && !headers["Content-Type"]) {
@@ -113,6 +137,7 @@ export async function api(url, options = {}) {
   }
   const res = await fetch(url, { ...options, headers });
   const data = await res.json().catch(() => ({}));
+  setOffline(res.headers.get("x-from-cache") === "1");
   if (!res.ok) {
     const err = new Error(data.error || `Request failed (${res.status})`);
     err.status = res.status;

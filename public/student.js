@@ -1,4 +1,4 @@
-import { $, api, escapeHtml, initShell, daysToSet } from "/shared.js?v=21";
+import { $, api, escapeHtml, initShell, daysToSet, showDialog } from "/shared.js?v=21";
 import { runOnboarding } from "/onboarding.js?v=21";
 import { mascot, setMood } from "/mascot.js?v=21";
 
@@ -393,6 +393,54 @@ async function loadWeekSummary() {
   }
 }
 
+// ---- Install as an app ----
+let installEvent = null;
+const isApp = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function offerInstall() {
+  let later = 0;
+  try {
+    later = Number(localStorage.getItem("installLater") || 0);
+  } catch {
+    // private mode
+  }
+  const show = !isApp() && (installEvent || isIos) && state.currentPassStudent && Date.now() - later > 14 * 86400000;
+  $("installCard").classList.toggle("hidden", !show);
+}
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installEvent = e;
+  offerInstall();
+});
+window.addEventListener("appinstalled", () => {
+  installEvent = null;
+  $("installCard").classList.add("hidden");
+});
+$("installLater").addEventListener("click", () => {
+  try {
+    localStorage.setItem("installLater", String(Date.now()));
+  } catch {
+    // private mode
+  }
+  $("installCard").classList.add("hidden");
+});
+$("installBtn").addEventListener("click", async () => {
+  if (installEvent) {
+    installEvent.prompt();
+    await installEvent.userChoice;
+    installEvent = null;
+    return offerInstall();
+  }
+  // iPhone has no install button for websites: show the two taps
+  showDialog({
+    title: "Add it in two taps",
+    message: "1. Tap the Share button in Safari. 2. Choose \u201cAdd to Home Screen\u201d.",
+    icon: "pass",
+    confirmText: "Got it",
+    cancelText: "Later",
+  });
+});
+
 async function maybeOnboard(data) {
   if (onboardingOpen || !data.user || !data.student || data.student.onboarded_at) return;
   onboardingOpen = true;
@@ -631,11 +679,15 @@ async function loadAuth() {
         : data.user.email;
       $("loginFlowCard").classList.add("hidden");
       document.body.classList.remove("is-landing");
+      document.querySelector("meta[name=theme-color]").content = "#ffffff";
       $("editProfileLink").classList.remove("hidden");
       if (data.student) {
         showPassCard(data.student);
         loadWeekSummary();
         maybeOnboard(data);
+        offerInstall();
+        // "My pass", from the menu or the app icon's shortcut
+        if (params.get("view") === "pass" && data.student.onboarded_at) openPassSheet();
       }
       renderHeader();
       renderStatus();

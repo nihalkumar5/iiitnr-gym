@@ -7,12 +7,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="theme-color" content="#cbf266" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="icon" href="/icon-192.png" type="image/png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-title" content="IIITNR Gym" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>IIIT-NR Gym</title>
-  <link rel="stylesheet" href="/styles.css?v=24" />
+  <link rel="stylesheet" href="/styles.css?v=25" />
   <script src="/vendor/qrcode.min.js" defer></script>
   <script type="module" src="/student.js?v=23"></script>
 </head>
@@ -156,6 +158,13 @@
             <div class="week-bar"><span id="weekTwins" class="week-twins" aria-hidden="true"></span><div id="weekBarbell"></div></div>
             <div id="weekSummaryDots" class="wk-dots"></div>
           </a>
+
+          <section id="installCard" class="install no-print hidden" aria-label="Install the app">
+            <img src="/icon-192.png" alt="" width="64" height="64" />
+            <div><strong>Keep your pass on your home screen</strong><span>Opens in one tap, even without internet.</span></div>
+            <button type="button" id="installBtn">Install</button>
+            <button type="button" id="installLater" aria-label="Not now">&times;</button>
+          </section>
 
           <div id="guestHours" class="no-print">
             <div class="section-title">
