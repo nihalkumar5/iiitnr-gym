@@ -7065,3 +7065,14 @@ html[data-theme="dark"] .side-switch a[aria-current="true"]:not([href^="/?"]) { 
 .side-switch.phone { display: none; margin: 0 16px 14px; }
 @media (max-width: 860px) { .side-switch.phone { display: flex; } }
 .mb-note b { font-weight: 700; color: var(--ink-2); }
+
+/* Dashboard, desktop: Rep stands big beside the count, not small in the far corner */
+@media (min-width: 1024px) {
+  .dsh-now { container-type: inline-size; }
+  .dsh-now:has(.dsh-split) .dsh-rep { right: 7cqw; top: auto; bottom: 22px; }
+  .dsh-now:has(.dsh-split) .dsh-rep .mascot { --m-size: min(54cqw, 352px) !important; }
+  /* everyone inside is a dot: keep them on his left */
+  .dsh-now .dsh-pegs { max-width: max(180px, 36cqw); }
+  .dsh-tiles { min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) and (max-width: 1199px) { .dsh-tiles { gap: 8px; } .dsh-tiles .dsh-tile { padding-inline: 12px; } .dsh-now .dsh-pegs { max-width: 150px; } }
