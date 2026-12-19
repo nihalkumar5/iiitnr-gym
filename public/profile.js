@@ -268,10 +268,16 @@ async function loadProfile() {
     const name = data.student?.name || data.user.name || "";
     $("verifiedEmailBadge").textContent = data.user.email;
 
+    if (!data.student) {
+      $("noMemberEmail").textContent = data.user.email;
+      $("noMemberRep").innerHTML = mascot("curious", { size: 190 });
+      $("noMemberCard").classList.remove("hidden");
+      return;
+    }
     fillForm(data.student, data.user, name);
-    // Nothing saved yet, or the gate needs their hours: go straight to the form
-    if (!data.student?.gender) openEdit(true);
-    if (data.student) renderIdCard(data.student);
+    // The gate needs their hours: go straight to the form
+    if (!data.student.gender) openEdit(true);
+    renderIdCard(data.student);
   } catch (err) {
     console.error("Profile load error:", err);
   }

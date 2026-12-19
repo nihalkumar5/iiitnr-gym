@@ -23,9 +23,9 @@
       } catch (e) {}
     })(document.documentElement);
   </script>
-  <link rel="stylesheet" href="/styles.css?v=85" />
+  <link rel="stylesheet" href="/styles.css?v=86" />
   <script src="/vendor/qrcode.min.js" defer></script>
-  <script type="module" src="/profile.js?v=28"></script>
+  <script type="module" src="/profile.js?v=29"></script>
 </head>
 <body data-page="profile">
   <div class="app-shell">
@@ -149,71 +149,82 @@
             </div>
           </section>
 
-          <section class="app-prefs no-print" aria-label="App settings">
-            <div class="fl-card pref-card">
-              <h3 class="fl-formtitle">Appearance</h3>
-              <p class="fl-formsub">Only for this device</p>
-              <div data-theme-cards></div>
-            </div>
-            <div class="fl-card pref-card">
-              <h3 class="fl-formtitle">Notifications</h3>
-              <p class="fl-formsub">Pings from friends, and when the gate checks you in</p>
-              <div data-notify-settings></div>
-            </div>
+          <!-- Signed in, but there is no member record (an admin removed it): only a fresh sign-in makes one -->
+          <section id="noMemberCard" class="pf-none hidden">
+            <span id="noMemberRep" aria-hidden="true"></span>
+            <h3>Let&rsquo;s get you a gym pass</h3>
+            <p><b id="noMemberEmail"></b> isn&rsquo;t a member yet. Sign in once more and your pass will be made.</p>
+            <button type="button" class="btn btn-dark" data-signout>Sign in again</button>
           </section>
 
-          <div id="profileEditCard" class="fl-card no-print hidden">
-            <div class="mb-addhead"><h3 class="fl-formtitle">Edit details</h3><button type="button" id="editClose">Cancel</button></div>
-            <p id="verifiedEmailBadge" class="fl-formsub">-</p>
+          <div class="pf-side">
+            <div id="profileEditCard" class="fl-card no-print hidden">
+              <div class="mb-addhead"><h3 class="fl-formtitle">Edit details</h3><button type="button" id="editClose">Cancel</button></div>
+              <p id="verifiedEmailBadge" class="fl-formsub">-</p>
 
-            <form id="registerForm" class="stack-form">
-              <label>Full name
-                <input type="text" name="name" placeholder="Your full name" required />
-              </label>
-              <div>
-                <span class="field-label" style="margin-bottom:8px">I am</span>
-                <div class="gender-toggle" id="typeToggle">
-                  <button type="button" class="gender-opt" data-type="student"><span>Student</span><span class="radio"></span></button>
-                  <button type="button" class="gender-opt" data-type="staff"><span>Staff</span><span class="radio"></span></button>
-                </div>
-                <input type="hidden" name="member_type" id="regTypeInput" value="student" />
-              </div>
-              <div class="form-row" id="studentOnlyRow">
-                <label>Roll number
-                  <input type="text" name="roll_no" inputmode="numeric" maxlength="9" pattern="\d{9}" title="9 digits, like 263200113" placeholder="263200113" required />
+              <form id="registerForm" class="stack-form">
+                <label>Full name
+                  <input type="text" name="name" placeholder="Your full name" required />
                 </label>
-                <label>Branch
-                  <input type="text" name="branch" placeholder="CSE, ECE or DSAI" />
-                </label>
-              </div>
-              <label><span class="label-row">Phone <span class="opt">optional</span></span>
-                <input type="tel" name="phone" placeholder="10-digit number" />
-              </label>
-              <div>
-                <span class="field-label" style="margin-bottom:8px">Gym hours</span>
-                <div class="gender-toggle" id="genderToggle">
-                  <button type="button" class="gender-opt" data-gender="Male">
-                    <span class="slot-dot male"></span><span>Male</span><span class="radio"></span>
-                  </button>
-                  <button type="button" class="gender-opt" data-gender="Female">
-                    <span class="slot-dot female"></span><span>Female</span><span class="radio"></span>
-                  </button>
+                <div>
+                  <span class="field-label" style="margin-bottom:8px">I am</span>
+                  <div class="gender-toggle" id="typeToggle">
+                    <button type="button" class="gender-opt" data-type="student"><span>Student</span><span class="radio"></span></button>
+                    <button type="button" class="gender-opt" data-type="staff"><span>Staff</span><span class="radio"></span></button>
+                  </div>
+                  <input type="hidden" name="member_type" id="regTypeInput" value="student" />
                 </div>
-                <input type="hidden" name="gender" id="regGenderInput" />
+                <div class="form-row" id="studentOnlyRow">
+                  <label>Roll number
+                    <input type="text" name="roll_no" inputmode="numeric" maxlength="9" pattern="\d{9}" title="9 digits, like 263200113" placeholder="263200113" required />
+                  </label>
+                  <label>Branch
+                    <input type="text" name="branch" placeholder="CSE, ECE or DSAI" />
+                  </label>
+                </div>
+                <label><span class="label-row">Phone <span class="opt">optional</span></span>
+                  <input type="tel" name="phone" placeholder="10-digit number" />
+                </label>
+                <div>
+                  <span class="field-label" style="margin-bottom:8px">Gym hours</span>
+                  <div class="gender-toggle" id="genderToggle">
+                    <button type="button" class="gender-opt" data-gender="Male">
+                      <span class="slot-dot male"></span><span>Male</span><span class="radio"></span>
+                    </button>
+                    <button type="button" class="gender-opt" data-gender="Female">
+                      <span class="slot-dot female"></span><span>Female</span><span class="radio"></span>
+                    </button>
+                  </div>
+                  <input type="hidden" name="gender" id="regGenderInput" />
+                </div>
+                <div>
+                  <span class="field-label" style="margin-bottom:8px">Gym days</span>
+                  <div id="regDays"></div>
+                  <p class="days-note">Rest days don&rsquo;t break your streak.</p>
+                </div>
+                <input type="hidden" name="email" id="regEmailInput" />
+                <button type="submit" class="btn btn-primary btn-block">Save details</button>
+                <div id="registerMessage" class="hidden"></div>
+              </form>
+            </div>
+
+            <section class="app-prefs no-print" aria-label="App settings">
+              <div class="fl-card pref-card">
+                <h3 class="fl-formtitle">Appearance</h3>
+                <p class="fl-formsub">Only for this device</p>
+                <div data-theme-cards></div>
               </div>
-              <div>
-                <span class="field-label" style="margin-bottom:8px">Gym days</span>
-                <div id="regDays"></div>
-                <p class="days-note">Rest days don&rsquo;t break your streak.</p>
+              <div class="fl-card pref-card">
+                <h3 class="fl-formtitle">Notifications</h3>
+                <p class="fl-formsub">For this device</p>
+                <div data-notify-settings></div>
               </div>
-              <input type="hidden" name="email" id="regEmailInput" />
-              <button type="submit" class="btn btn-primary btn-block">Save details</button>
-              <div id="registerMessage" class="hidden"></div>
-            </form>
+            </section>
+
+            <button type="button" class="signout-row no-print" data-signout><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg><span>Sign out</span></button>
           </div>
           <footer class="signoff no-print"><strong>strong<br/>starts<br/>here.</strong><span>Made for IIIT Naya Raipur</span></footer>
         </div>
-          <button type="button" class="signout-row no-print" data-signout><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg><span>Sign out</span></button>
       </main>
     </div>
   </div>
