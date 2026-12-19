@@ -6,15 +6,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="theme-color" content="#cbf266" />
+  <meta name="theme-color" content="#14161d" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="icon" href="/icon-192.png" type="image/png" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <meta name="apple-mobile-web-app-title" content="IIITNR Gym" />
+  <link rel="icon" href="/icon-192.png?v=4" type="image/png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4" />
+  <!-- What an iPhone shows while the Home Screen app opens: the splash's first moment -->
+  <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2)" href="/launch/320x568@2.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" href="/launch/375x667@2.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3)" href="/launch/414x736@3.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" href="/launch/375x812@3.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" href="/launch/414x896@2.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)" href="/launch/414x896@3.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="/launch/390x844@3.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)" href="/launch/428x926@3.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" href="/launch/393x852@3.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" href="/launch/430x932@3.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3)" href="/launch/402x874@3.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3)" href="/launch/440x956@3.png" />
+  <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3)" href="/launch/420x912@3.png" />
+  <meta name="apple-mobile-web-app-title" content="IIITNR Pass" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <title>IIIT-NR Gym</title>
+  <title>IIITNR Pass</title>
   <script>
     (function (d) {
       try {
@@ -26,39 +40,57 @@
       setTimeout(function () { d.classList.remove("booting"); }, 7000); // never stuck
     })(document.documentElement);
   </script>
-  <link rel="stylesheet" href="/styles.css?v=101" />
-  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js" />
-  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js" />
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="stylesheet" href="/styles.css?v=102" />
   <script src="/vendor/qrcode.min.js" defer></script>
-  <script type="module" src="/student.js?v=49"></script>
+  <script type="module" src="/student.js?v=50"></script>
 </head>
 <body data-page="home">
-  <!-- Launch screen: one colour, one name, one very big Rep. It then turns into the
-       screen behind it: the sign-in scene, or the lime card on Home. -->
+  <!-- Launch screen: the app icon on its own colour, then its name. The phone's launch screen
+       (Android: res/values-v31/styles.xml, iPhone: /launch) is this same picture, so they read as one. -->
   <div id="splash" aria-hidden="true">
+    <span class="sp-glow"></span>
     <span class="bg-seal"></span>
-    <b class="bg-title"><span><i>IIIT-NR</i></span><span><i>Gym</i></span></b>
-    <div class="bg-rep"><img alt="" /></div>
+    <svg class="sp-mark" viewBox="0 0 512 512">
+      <defs>
+        <clipPath id="spCard"><path d="M156 96h140a46 46 0 0 1 46 46v152a24 24 0 0 0 0 48v40a46 46 0 0 1-46 46H156a46 46 0 0 1-46-46v-40a24 24 0 0 0 0-48V142a46 46 0 0 1 46-46z"/></clipPath>
+        <linearGradient id="spShine"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      </defs>
+      <g class="sp-back"><rect x="190" y="92" width="206" height="316" rx="46" fill="#8ea0ff" transform="rotate(13 293 250)"/></g>
+      <g class="sp-front"><g transform="rotate(-7 226 262)"><path d="M156 96h140a46 46 0 0 1 46 46v152a24 24 0 0 0 0 48v40a46 46 0 0 1-46 46H156a46 46 0 0 1-46-46v-40a24 24 0 0 0 0-48V142a46 46 0 0 1 46-46z" fill="#cbf266"/><path class="sp-tick" pathLength="1" d="m174 206 36 38 70-76" fill="none" stroke="#14161d" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/><path d="M160 318h132" fill="none" stroke="#14161d" stroke-width="12" stroke-linecap="round" stroke-dasharray="1 26"/><g clip-path="url(#spCard)"><rect class="sp-shine" x="-70" y="40" width="130" height="440" fill="url(#spShine)"/></g></g></g>
+    </svg>
+    <b class="sp-name"><i style="--n:0">I</i><i style="--n:1">I</i><i style="--n:2">I</i><i style="--n:3">T</i><i style="--n:4">N</i><i style="--n:5">R</i> <i style="--n:7">P</i><i style="--n:8">a</i><i style="--n:9">s</i><i style="--n:10">s</i></b>
+    <small class="sp-foot">IIIT Naya Raipur</small>
   </div>
   <script>
-    (function (d, w) {
-      var her = false, quick = matchMedia("(prefers-reduced-motion: reduce)").matches || /[?&]view=pass/.test(location.search);
+    (function (w) {
+      var quick = matchMedia("(prefers-reduced-motion: reduce)").matches || /[?&]view=pass/.test(location.search);
       try {
-        her = localStorage.getItem("look") === "her";
-        // The full show once per visit; reloads and the pass shortcut don't wait for it
+        // Once per visit; reloads and the pass shortcut don't wait for it
         quick = quick || sessionStorage.getItem("splashed") === "1";
         sessionStorage.setItem("splashed", "1");
       } catch (e) {}
-      w.splash = { quick: quick, start: 0 };
-      if (quick) d.classList.add("sp-quick");
-      var rep = document.querySelector("#splash img");
-      rep.src = her ? "/rep/her-lift.webp" : "/rep/rep-giant.webp";
-      function go() { if (!w.splash.start) { w.splash.start = performance.now(); d.classList.add("sp-go"); } }
-      // He isn't shown before his picture is ready, but a slow one can't hold the app
-      rep.decode().catch(function () {}).then(go);
-      setTimeout(go, 900);
-    })(document.documentElement, window);
+      w.splash = { quick: quick, start: performance.now() };
+      if (quick) document.documentElement.classList.add("sp-quick");
+    })(window);
+  </script>
+  <!-- The top layer: which pass? The gym's is this app. The gate's is the college's own app
+       (asking, the warden's yes and the gate scan all live there), with its own sign-in. -->
+  <div id="hub" class="no-print" role="dialog" aria-modal="true" aria-labelledby="hubTitle">
+    <div class="hub-in">
+      <div class="hub-top"><img src="/iiitnr-logo.png" alt="" width="40" height="40" /><strong>IIITNR Pass</strong></div>
+      <h1 id="hubTitle">Which pass?</h1>
+      <button type="button" id="hubGym" class="hub-tile is-gym"><span class="hub-text"><b>Gym pass</b><small>Show it at the gym door</small></span><span class="hub-rep" aria-hidden="true"><img alt="" /></span><i class="hub-go"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
+      <a id="hubGate" class="hub-tile is-gate" href="https://iiitnr-app.iiitnr.ac.in/" target="_blank" rel="noopener"><span class="hub-text"><b>Gate pass</b><small>Going out or going home</small></span><span class="hub-rep" aria-hidden="true"><img alt="" /></span><i class="hub-go"><svg class="ico" viewBox="0 0 24 24"><path d="M8 16L17 7M9 7h8v8"/></svg></i></a>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var her = false;
+      try { her = localStorage.getItem("look") === "her"; } catch (e) {}
+      var pics = document.querySelectorAll("#hub .hub-rep img"), who = her ? "her" : "rep";
+      pics[0].src = "/rep/" + who + "-lift.webp";
+      pics[1].src = "/rep/" + who + "-happy.webp";
+    })();
   </script>
   <div class="app-shell">
     <aside class="sidebar no-print">
@@ -121,10 +153,10 @@
           <!-- Sign in. Phone: the scene fills the screen and the sheet carries the button.
                Desktop: the words on the left, the scene as a poster on the right. -->
           <div id="loginFlowCard" class="lg no-print">
-            <div class="lg-brand"><img src="/iiitnr-logo.png" alt="IIIT Naya Raipur" width="40" height="40" /><strong>IIIT-NR Gym</strong></div>
+            <div class="lg-brand"><img src="/iiitnr-logo.png" alt="IIIT Naya Raipur" width="40" height="40" /><strong>IIITNR Pass</strong></div>
             <div class="lg-copy">
-              <h1 class="bg-title"><span><i>Your gym pass,</i></span><span><i>one tap away</i></span></h1>
-              <p>Sign in with your college account. Your pass, your hours and your streak are waiting.</p>
+              <h1 class="bg-title"><span><i>Your passes,</i></span><span><i>one tap away</i></span></h1>
+              <p>Sign in with your college account. One sign-in, then your gym pass and your gate pass.</p>
             </div>
             <div class="lg-scene">
               <span class="bg-seal" aria-hidden="true"></span>
@@ -166,6 +198,7 @@
               <p id="hsSub" class="hero-bubble"></p>
             </div>
             <button type="button" id="hsMascot" class="hero-rep" aria-label="Say hi to Rep"></button>
+            <button type="button" class="hub-open" data-hub><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>All passes</button>
             <button type="button" id="showPassBtn" class="hero-cta hidden"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h3v3"/></svg><span>Show my pass</span></button>
           </section>
 

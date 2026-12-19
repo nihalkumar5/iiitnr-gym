@@ -1,4 +1,4 @@
-import { $, api, escapeHtml, initShell, daysToSet, showDialog, openActionMenu, slotsFor, toast, crowdOf, notify, chime, getPref, onLive, icon, stopPush } from "/shared.js?v=30";
+import { $, api, escapeHtml, initShell, daysToSet, showDialog, openActionMenu, slotsFor, toast, crowdOf, notify, chime, getPref, onLive, icon, stopPush } from "/shared.js?v=31";
 import { runOnboarding } from "/onboarding.js?v=28";
 import { initBuddies } from "/buddies.js?v=7";
 import { mascot, setMood } from "/mascot.js?v=23";
@@ -514,13 +514,13 @@ const isIos = !isAndroid && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (n
 function downloadApk() {
   const a = document.createElement("a");
   a.href = "/app/iiitnr-gym.apk";
-  a.download = "IIITNR-Gym.apk";
+  a.download = "IIITNR-Pass.apk";
   document.body.appendChild(a);
   a.click();
   a.remove();
   showDialog({
     title: "Downloading the app",
-    message: "When it's done, open IIITNR-Gym.apk and tap Install. If Android asks, allow installs from your browser.",
+    message: "When it's done, open IIITNR-Pass.apk and tap Install. If Android asks, allow installs from your browser.",
     icon: "download",
     confirmText: "Got it",
     cancelText: "",
@@ -555,7 +555,7 @@ function offerInstall() {
     $("installText").textContent = "Your pass, pings and notices in one tap.";
     $("installBtn").textContent = "Download";
     clearTimeout(appPopupTimer);
-    appPopupTimer = setTimeout(maybeAppPopup, 1600); // once the launch screen has gone
+    appPopupTimer = setTimeout(() => afterHub().then(maybeAppPopup), 1600); // once the launch screen has gone
   }
 }
 
@@ -654,7 +654,47 @@ $("installBtn").addEventListener("click", () => {
   });
 });
 
+// ---- The top layer: gym pass or gate pass ----
+const hubOn = () => document.documentElement.classList.contains("hub-on");
+let hubWaiting = [];
+// Anything that pops up by itself waits until they have picked the gym
+const afterHub = () => (hubOn() ? new Promise((go) => hubWaiting.push(go)) : Promise.resolve());
+function setHub(on) {
+  const d = document.documentElement;
+  if (on === hubOn()) return;
+  d.classList.remove("hub-bye");
+  if (on) {
+    d.classList.add("hub-on");
+    return $("hubGym").focus({ preventScroll: true });
+  }
+  try {
+    sessionStorage.setItem("hub", "1");
+  } catch {
+    // private mode: it asks again after a reload
+  }
+  d.classList.add("hub-bye"); // fades while the gym is already there underneath
+  setTimeout(() => {
+    if (!d.classList.contains("hub-bye")) return;
+    d.classList.remove("hub-on", "hub-bye");
+    hubWaiting.splice(0).forEach((go) => go());
+  }, 260);
+}
+// Once per opening, after signing in. Links that already know where they're going
+// (?view=pass, a ping's #buddies) skip it.
+function askWhichPass() {
+  let asked = false;
+  try {
+    asked = sessionStorage.getItem("hub") === "1";
+  } catch {
+    // private mode
+  }
+  if (!asked && !location.search && !location.hash) setHub(true);
+}
+$("hubGym").addEventListener("click", () => setHub(false));
+document.querySelectorAll("[data-hub]").forEach((b) => b.addEventListener("click", () => setHub(true)));
+
 async function maybeOnboard(data) {
+  await afterHub();
   if (onboardingOpen || !data.user || !data.student || data.student.onboarded_at) return;
   onboardingOpen = true;
   if (!state.timing) {
@@ -778,8 +818,6 @@ async function completeFirebaseLogin(fbUser, auth, authMod) {
       method: "POST",
       body: JSON.stringify({ idToken }),
     });
-    sessionStorage.removeItem("fb_redir_pending");
-    sessionStorage.removeItem("fb_redir_blocked");
     await loadAuth();
   } catch (err) {
     await authMod.signOut(auth).catch(() => {});
@@ -787,123 +825,138 @@ async function completeFirebaseLogin(fbUser, auth, authMod) {
   }
 }
 
-// In-page Google One-Tap / FedCM account picker: pops up email list over the same screen
-let oneTapInit = false;
-function initOneTap() {
-  if (oneTapInit || !state.googleClientId || !state.firebaseConfig || isApp()) return;
-  let signedOut = false;
-  try { signedOut = localStorage.getItem("signedOut") === "1"; } catch {}
-  if (signedOut) return;
-  const gsi = window.google?.accounts?.id;
-  if (!gsi) return;
-  oneTapInit = true;
-  try {
-    gsi.initialize({
-      client_id: state.googleClientId,
-      use_fedcm_for_prompt: true,
-      itp_support: true,
-      hd: state.allowedDomain,
+// ---- Signing in ----
+// 1. Same screen: the browser slides up its own list of Google accounts over
+//    this page. Needs Chrome or Edge, and Google to know this site.
+// 2. Same tab: over to Google and straight back. Works everywhere, so it is
+//    what any trouble with the first falls back to. No pop-up window in either.
+const signInUi = {
+  say(text) {
+    $("authErrorBanner").textContent = text;
+    $("authErrorBanner").classList.remove("hidden");
+  },
+  busy(on, text = "Signing you in…") {
+    $("googleLoginBtn").disabled = on;
+    $("staffLoginBtn").disabled = on;
+    $("googleLoginBtnText").textContent = on ? text : "Continue with Google";
+  },
+};
+const goToGoogle = (staff) => {
+  signInUi.busy(true, "Opening Google…");
+  location.assign(`/api/auth/google/start${staff ? "?staff=1" : ""}`);
+};
+// Back with the browser's Back button: the page may be restored mid-"Opening Google…"
+window.addEventListener("pageshow", (e) => e.persisted && signInUi.busy(false));
+
+const hasAccountSheet = () => Boolean(state.googlePopup && "IdentityCredential" in window && navigator.credentials?.get);
+async function fetchNonce() {
+  state.nonce = (await api("/api/auth/google/nonce")).nonce;
+}
+// mode "active": they tapped, so it opens whatever happened before.
+// mode "passive": offered by itself, and the browser may decide not to.
+async function accountSheet(mode, { staff = false, signal } = {}) {
+  if (!state.nonce) await fetchNonce();
+  const cred = await navigator.credentials.get({
+    signal,
+    mediation: mode === "active" ? "required" : "optional",
+    identity: {
       context: "signin",
-      callback: async (resp) => {
-        if (!resp?.credential) return;
-        const banner = $("authErrorBanner");
-        const btn = $("googleLoginBtn");
-        const btnText = $("googleLoginBtnText");
-        banner?.classList.add("hidden");
-        if (btn) btn.disabled = true;
-        if (btnText) btnText.textContent = "Signing in…";
-        try {
-          const { auth, authMod } = await getFirebaseAuth();
-          const cred = authMod.GoogleAuthProvider.credential(resp.credential);
-          const userCred = await authMod.signInWithCredential(auth, cred);
-          await completeFirebaseLogin(userCred.user, auth, authMod);
-        } catch (err) {
-          if (banner) {
-            banner.textContent = err?.message || "Google sign-in failed";
-            banner.classList.remove("hidden");
-          }
-          if (btn) btn.disabled = false;
-          if (btnText) btnText.textContent = "Continue with Google";
-        }
-      },
-    });
-    gsi.prompt();
-  } catch {
-    // Ignore if browser or origin disables One-Tap; button popup still works
+      mode,
+      providers: [
+        {
+          configURL: "https://accounts.google.com/gsi/fedcm.json",
+          clientId: state.googleClientId,
+          nonce: state.nonce,
+          params: { nonce: state.nonce },
+          ...(staff ? {} : { domainHint: state.allowedDomain }),
+        },
+      ],
+    },
+  });
+  return cred?.token || "";
+}
+async function useToken(idToken) {
+  signInUi.busy(true);
+  try {
+    await api("/api/auth/google", { method: "POST", body: JSON.stringify({ idToken, way: "screen" }) });
+    try {
+      localStorage.removeItem("signedOut");
+    } catch {
+      // private mode
+    }
+    await loadAuth();
+  } finally {
+    signInUi.busy(false);
   }
 }
 
-// Staff may use any Google account; students only see college ones in the picker
-async function signInWithCollegeGoogle({ staff = false } = {}) {
+let offered = null; // the sheet that came up by itself, so a tap can take over from it
+async function offerAccounts() {
+  let left = false;
   try {
-    localStorage.removeItem("signedOut");
+    left = localStorage.getItem("signedOut") === "1";
   } catch {
     // private mode
   }
-  const banner = $("authErrorBanner");
-  const btn = $("googleLoginBtn");
-  const btnText = $("googleLoginBtnText");
-  banner.classList.add("hidden");
-  btn.disabled = true;
-  if (btnText) btnText.textContent = "Signing in…";
-
-  const picker = { prompt: "select_account", ...(staff ? {} : { hd: state.allowedDomain }) };
-  const fail = (err) => {
-    sessionStorage.removeItem("fb_redir_pending");
-    banner.textContent = err?.message || "Google sign-in failed";
-    banner.classList.remove("hidden");
-    btn.disabled = false;
-    if (btnText) btnText.textContent = "Continue with Google";
-  };
-
-  // Start signInWithPopup synchronously when Firebase is already warmed so iOS Safari/Chrome keeps the tap gesture
-  const startPopup = (inst) => {
-    const { auth, authMod } = inst;
-    const provider = new authMod.GoogleAuthProvider();
-    provider.setCustomParameters(picker);
-    if (state.sameScreen && !isApp()) {
-      sessionStorage.setItem("fb_redir_pending", "1");
-      return authMod.signInWithRedirect(auth, provider).then(() => null);
-    }
-    return authMod.signInWithPopup(auth, provider);
-  };
-
+  if (left || offered || !hasAccountSheet()) return; // they just signed out: wait to be asked
+  offered = new AbortController();
+  let token = "";
   try {
-    const popupPromise = state.firebaseAuthInstance
-      ? startPopup(state.firebaseAuthInstance)
-      : getFirebaseAuth().then(startPopup);
-    const cred = await popupPromise;
-    if (!cred) return;
-    await completeFirebaseLogin(cred.user, state.firebaseAuthInstance.auth, state.firebaseAuthInstance.authMod);
-  } catch (err) {
-    if (err?.code === "auth/popup-blocked") {
-      if (state.sameScreen && !isApp()) {
-        try {
-          sessionStorage.setItem("fb_redir_pending", "1");
-          const { auth, authMod } = await getFirebaseAuth();
-          const provider = new authMod.GoogleAuthProvider();
-          provider.setCustomParameters(picker);
-          await authMod.signInWithRedirect(auth, provider);
-          return;
-        } catch (redirErr) {
-          return fail(redirErr);
-        }
-      }
-      // Never redirect cross-origin into storage-partitioned errors on iOS/mobile:
-      // try in-page One-Tap prompt or ask user to allow popup / tap once more (now warmed).
-      try {
-        if (!staff && state.googleClientId && window.google?.accounts?.id) {
-          oneTapInit = false;
-          initOneTap();
-        }
-      } catch {}
-      return fail({ message: "Pop-up was blocked by browser. Tap Continue with Google again or allow pop-ups for this site." });
-    }
-    if (err?.code === "auth/popup-closed-by-user" || err?.code === "auth/cancelled-popup-request") err = { message: "Sign-in was closed. Tap Continue with Google to try again." };
-    return fail(err);
+    token = await accountSheet("passive", { signal: offered.signal });
+  } catch {
+    return; // closed, or the browser said no: the button is right there
   }
-  btn.disabled = false;
-  if (btnText) btnText.textContent = "Continue with Google";
+  if (token) useToken(token).catch((err) => signInUi.say(err.message));
+}
+
+// Apps like Instagram open links in a browser of their own, where Google refuses to sign anyone in
+const trappedIn = /Instagram/.test(navigator.userAgent) ? "Instagram" : /FBAN|FBAV/.test(navigator.userAgent) ? "Facebook" : /Snapchat/.test(navigator.userAgent) ? "Snapchat" : /LinkedInApp/.test(navigator.userAgent) ? "LinkedIn" : /; wv\)/.test(navigator.userAgent) ? "this app"
+  // an iPhone app's own browser says neither Safari nor Chrome (and neither does our Home Screen app, which is fine)
+  : isIos && !navigator.standalone && !/Safari\//.test(navigator.userAgent) ? "this app" : "";
+
+async function signInWithCollegeGoogle({ staff = false } = {}) {
+  $("authErrorBanner").classList.add("hidden");
+  // A copy on someone's computer: Google only sends people back to the real address
+  if (!state.googleClientId || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return signInWithFirebase(staff);
+  if (trappedIn) {
+    if (isAndroid) location.href = `intent://${location.host}/#Intent;scheme=https;package=com.android.chrome;end`;
+    return signInUi.say(`Google can't sign you in inside ${trappedIn}. Open ${location.host} in ${isIos ? "Safari" : "Chrome"}.`);
+  }
+  if (!hasAccountSheet()) return goToGoogle(staff);
+
+  offered?.abort();
+  const asked = performance.now();
+  let token = "";
+  signInUi.busy(true, "Choose your account…");
+  try {
+    token = await accountSheet("active", { staff });
+  } catch (err) {
+    console.warn("Account sheet:", err?.name, err?.message);
+    // Gone before anyone could have read it: it never opened. Take the sure way.
+    if (performance.now() - asked < 1500) return goToGoogle(staff);
+  }
+  if (!token) return signInUi.busy(false); // they closed it
+  try {
+    await useToken(token);
+  } catch (err) {
+    signInUi.say(err.message);
+  }
+}
+
+// Only for local copies: Firebase's pop-up window
+async function signInWithFirebase(staff) {
+  signInUi.busy(true);
+  try {
+    const { auth, authMod } = await getFirebaseAuth();
+    const provider = new authMod.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account", ...(staff ? {} : { hd: state.allowedDomain }) });
+    const cred = await authMod.signInWithPopup(auth, provider);
+    await completeFirebaseLogin(cred.user, auth, authMod);
+  } catch (err) {
+    signInUi.say(err?.code === "auth/popup-closed-by-user" ? "Sign-in was closed. Tap Continue with Google to try again." : err?.message || "Google sign-in failed");
+  } finally {
+    signInUi.busy(false);
+  }
 }
 
 // Phone sign-in: Rep stands on the sheet, however tall an error makes it
@@ -950,7 +1003,7 @@ function repReplies(text) {
 // The launch screen goes once the first real screen is ready: Home or Sign-in.
 // It doesn't fade away, it becomes that screen: Rep walks into his place there
 // and the lime closes in to the card he belongs to.
-const SPLASH_MIN = 1400; // ms; he is up and the name is out by then
+const SPLASH_MIN = 1750; // ms; the passes are ticked and the name is out by then
 let leaving = false;
 function bootDone() {
   const d = document.documentElement;
@@ -966,62 +1019,46 @@ function leaveSplash(d, quick) {
     splash?.remove();
     d.classList.add("splash-gone");
     sayTimer = setTimeout(repTalks, 650);
+    // Whatever happened to the animations (a hidden tab, a phone saving power), from here everything is simply there
+    setTimeout(() => d.classList.add("settled"), 1500);
   };
-  const landing = document.body.classList.contains("is-landing");
-  const card = landing ? document.querySelector(".lg-scene") : $("homeStatus");
-  const theirs = landing ? document.querySelector(".lg-scene .bg-rep img") : document.querySelector("#hsMascot .mascot-img");
-  // measured before the screen starts its own entrance, so this is where things end up
-  const c = card?.getBoundingClientRect();
-  const to = theirs?.getBoundingClientRect();
   d.classList.add("booted");
   d.classList.remove("booting");
   if (!splash || matchMedia("(prefers-reduced-motion: reduce)").matches) return gone();
-
-  const phone = matchMedia("(max-width: 1023px)").matches;
-  // Phone sign-in starts exactly as the splash ends, so it simply takes over
-  if (landing && phone) {
-    splash.classList.add("is-leaving");
-    return setTimeout(gone, quick ? 0 : 160);
-  }
-  const ours = splash.querySelector(".bg-rep img");
-  const covered = document.querySelector(".ob, .pv.open");
-  if (covered || !c?.width || !theirs || !splash.animate) {
-    splash.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "ease-out", fill: "forwards" });
-    return setTimeout(gone, 250);
-  }
-  const W = innerWidth;
-  const H = innerHeight;
-  const ms = quick ? 460 : 720;
-  const move = { duration: ms, easing: "cubic-bezier(0.7, 0, 0.16, 1)", fill: "forwards" };
   splash.classList.add("is-leaving");
-  const look = getComputedStyle(card);
-  // a card painted with a gradient has no colour to turn into: stay solid until the end
-  const solid = /^rgb\(/.test(look.backgroundColor) && look.backgroundImage === "none" ? look.backgroundColor : getComputedStyle(splash).backgroundColor;
-  splash.animate(
-    [
-      { clipPath: "inset(0px 0px 0px 0px round 0px)" },
-      { clipPath: `inset(${Math.max(0, c.top)}px ${Math.max(0, W - c.right)}px ${Math.max(0, H - c.bottom)}px ${Math.max(0, c.left)}px round ${look.borderTopLeftRadius})`, backgroundColor: solid },
-    ],
-    move
-  );
-  const from = ours.getBoundingClientRect();
-  // In his other poses he is drawn at another distance: match the body, feet on the same spot
-  const grow = landing ? 1 : 1.04;
-  const size = to.width * grow;
-  const x = to.left - (size - to.width) / 2;
-  const y = to.top - (size - to.width) * 0.97;
-  const box = splash.querySelector(".bg-rep");
-  box.style.clipPath = "none";
-  ours.style.animation = "none";
-  ours.animate(
-    [
-      { transform: "none" },
-      { transform: `translate(${x - from.left}px, ${y - from.top}px) scale(${size / from.width})` },
-    ],
-    move
-  );
-  setTimeout(() => splash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: "ease-out", fill: "forwards" }), ms - 60);
-  setTimeout(gone, ms + 130);
+  const landing = document.body.classList.contains("is-landing");
+  const phone = matchMedia("(max-width: 1023px)").matches;
+  const fade = (ms, delay = 0) => {
+    splash.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: ms, delay, easing: "ease-out", fill: "forwards" });
+    setTimeout(gone, delay + ms);
+  };
+  // Each pass becomes the thing it opens. Sign-in is one lime screen, so there the lime pass becomes all of it.
+  const full = { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  const goals = hubOn()
+    ? [[$("hubGate"), 293, 250, 206, 316, 13, "#8ea0ff"], [$("hubGym"), 226, 262, 232, 332, -7, "#cbf266"]]
+    : landing && phone ? [[$("loginFlowCard"), 226, 262, 232, 332, -7, "#cbf266", full]] : [];
+  if (quick || !goals.length || !splash.animate) return fade(quick ? 150 : 260);
+
+  const mark = splash.querySelector(".sp-mark").getBoundingClientRect();
+  const k = mark.width / 512;
+  const move = { duration: 560, easing: "cubic-bezier(0.7, 0, 0.16, 1)", fill: "forwards" };
+  for (const [el, cx, cy, w, h, turn, colour, rect] of goals) {
+    const to = rect || el.getBoundingClientRect();
+    const look = getComputedStyle(el);
+    const fly = document.createElement("span");
+    fly.className = "sp-fly";
+    splash.append(fly);
+    fly.animate(
+      [
+        { left: `${mark.left + (cx - w / 2) * k}px`, top: `${mark.top + (cy - h / 2) * k}px`, width: `${w * k}px`, height: `${h * k}px`, borderRadius: `${46 * k}px`, transform: `rotate(${turn}deg)`, backgroundColor: colour },
+        { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, borderRadius: rect ? "0px" : look.borderTopLeftRadius, transform: "none", backgroundColor: look.backgroundColor },
+      ],
+      move
+    );
+  }
+  if (hubOn()) splash.animate([{ backgroundColor: "#14161d" }, { backgroundColor: getComputedStyle($("hub")).backgroundColor }], move);
+  splash.querySelectorAll(".sp-mark, .sp-name, .sp-foot, .sp-glow, .bg-seal").forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: el.matches(".sp-mark") ? 1 : 180, fill: "forwards" }));
+  fade(200, 540);
 }
 
 async function loadAuth() {
@@ -1037,61 +1074,10 @@ async function loadAuth() {
     state.isAdmin = Boolean(data.isAdmin);
     state.firebaseConfig = data.firebaseConfig;
     state.googleClientId = data.googleClientId || "";
-    state.sameScreen = Boolean(data.sameScreen);
+    state.googlePopup = Boolean(data.googlePopup);
     state.allowedDomain = data.allowedDomain || "iiitnr.edu.in";
 
-    if (!data.user && data.firebaseConfigured) {
-      const hadPending = sessionStorage.getItem("fb_redir_pending") === "1";
-      // Back from Google: say so while the sign-in finishes
-      if (hadPending) {
-        $("googleLoginBtn").disabled = true;
-        if ($("googleLoginBtnText")) $("googleLoginBtnText").textContent = "Signing you in…";
-      }
-      // Only back-from-Google needs to wait for this; otherwise show Sign-in now
-      // and finish the check (a still-valid Google session) in the background
-      const check = (async () => {
-      try {
-        const { auth, authMod } = await getFirebaseAuth();
-        const redirCred = await authMod.getRedirectResult(auth);
-        if (typeof auth.authStateReady === "function") {
-          await auth.authStateReady();
-        }
-        let fbUser = redirCred?.user || auth.currentUser;
-        let chose = false;
-        try {
-          chose = localStorage.getItem("signedOut") === "1";
-        } catch {
-          // private mode
-        }
-        // They signed out on purpose: don't sign them back in, and end Google's session here too
-        if (fbUser && chose && !redirCred?.user) {
-          await authMod.signOut(auth).catch(() => {});
-          fbUser = null;
-        }
-        if (fbUser) {
-          await completeFirebaseLogin(fbUser, auth, authMod);
-          return true;
-        }
-        if (hadPending) {
-          sessionStorage.removeItem("fb_redir_pending");
-          sessionStorage.setItem("fb_redir_blocked", "1");
-          const banner = $("authErrorBanner");
-          banner.textContent =
-            "Your browser blocked the sign-in redirect. Tap Continue with Google again.";
-          banner.classList.remove("hidden");
-        }
-      } catch (redirErr) {
-        sessionStorage.removeItem("fb_redir_pending");
-        const banner = $("authErrorBanner");
-        banner.textContent = redirErr.message || "Google sign-in failed";
-        banner.classList.remove("hidden");
-      }
-      return false;
-      })();
-      if (hadPending && (await check)) return;
-    }
-
-    $("authSetupHint").classList.toggle("hidden", Boolean(data.firebaseConfigured));
+    $("authSetupHint").classList.toggle("hidden", Boolean(data.firebaseConfigured || data.googleClientId));
 
     if (data.user) {
       $("authUserPill").classList.remove("hidden");
@@ -1100,6 +1086,7 @@ async function loadAuth() {
         : data.user.email;
       $("loginFlowCard").classList.add("hidden");
       document.body.classList.remove("is-landing");
+      askWhichPass();
       // An admin opened someone else's pass from Members: show that one, not their own
       const own = String(data.student?.roll_no || "").toUpperCase();
       state.viewing = Boolean(presetRollParam && data.isAdmin && presetRollParam.trim().toUpperCase() !== own);
@@ -1126,10 +1113,15 @@ async function loadAuth() {
       document.body.classList.toggle("is-landing", !presetRollParam);
       const btnText = $("googleLoginBtnText");
       if (btnText) btnText.textContent = "Continue with Google";
-      // Trigger in-page Google One-Tap picker cleanly once GIS script is ready
-      if (!presetRollParam && data.googleClientId) {
-        if (window.google?.accounts?.id) initOneTap();
-        else window.addEventListener("load", () => initOneTap(), { once: true });
+      // Back from Google with a problem: say what it was
+      const problem = sessionStorage.getItem("signInProblem");
+      if (problem) {
+        sessionStorage.removeItem("signInProblem");
+        signInUi.say(problem);
+      }
+      if (!presetRollParam && hasAccountSheet()) {
+        fetchNonce().catch(() => {}); // ready before the tap
+        if (!problem) setTimeout(offerAccounts, 1400); // after the launch screen
       }
       bootDone();
     }
@@ -1150,6 +1142,7 @@ $("staffLoginBtn").addEventListener("click", () => signInWithCollegeGoogle({ sta
 $("logoutBtn").addEventListener("click", async () => {
   try {
     localStorage.setItem("signedOut", "1");
+    sessionStorage.removeItem("hub"); // the next one to sign in is asked again
     localStorage.removeItem("appPopupAt"); // the next sign-in may show the app popup again
   } catch {
     // private mode

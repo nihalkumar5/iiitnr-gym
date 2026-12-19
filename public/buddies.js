@@ -1,5 +1,5 @@
 // Gym buddies: add friends by roll number, see who's in, ping them and answer back.
-import { $, api, escapeHtml, face, icon, notify, onLive, openActionMenu, showDialog, toast, chime, pushState, turnOnPush } from "/shared.js?v=30";
+import { $, api, escapeHtml, face, icon, notify, onLive, openActionMenu, showDialog, toast, chime, pushState, turnOnPush } from "/shared.js?v=31";
 import { mascot } from "/mascot.js?v=23";
 
 const MESSAGES = ["Gym chalein?", "I'm at the gym. Come!", "Leg day today?", "Skipping today? Not allowed."];

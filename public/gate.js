@@ -1,4 +1,4 @@
-import { $, api, beep, escapeHtml, face, fmtSpan, initShell, icon, fmtTime, toast, crowdOf, showDialog } from "/shared.js?v=30";
+import { $, api, beep, escapeHtml, face, fmtSpan, initShell, icon, fmtTime, toast, crowdOf, showDialog } from "/shared.js?v=31";
 import { mascot } from "/mascot.js?v=23";
 
 const cam = {

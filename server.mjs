@@ -1,4 +1,5 @@
 import "./lib/boot.mjs";
+import crypto from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,6 +17,7 @@ import {
   cleanTrainingDays,
   computeStreaks,
 } from "./lib/util.mjs";
+import { CALLBACK_PAGE, googleStartUrl, verifyGoogleIdToken } from "./lib/google.mjs";
 import { isPushSubscription, sendPush, vapidKeys } from "./lib/push.mjs";
 import { store } from "./lib/store/index.mjs";
 import {
@@ -25,6 +27,8 @@ import {
   isAllowedCollegeEmail,
   signToken,
   verifyFirebaseIdToken,
+  verifyToken,
+  parseCookies,
   emailInToken,
 } from "./lib/auth.mjs";
 
@@ -262,6 +266,71 @@ async function photoMapFor(rows) {
   return map;
 }
 
+// Google says who they are; this says whether they may come in, makes their
+// member record the first time, and starts their session.
+async function finishSignIn(res, fbUser, settings) {
+  const listedAdmin = settings.adminEmails.includes(String(fbUser.email).toLowerCase());
+  let student = await store.findStudentForUser(fbUser.sub, fbUser.email);
+
+  const detectedBranch = detectBranchFromEmail(fbUser.email);
+
+  if (student) {
+    student = await store.updateStudent(student.id, {
+      google_sub: fbUser.sub,
+      email: fbUser.email,
+      name: student.name || fbUser.name,
+      branch: student.branch || detectedBranch,
+    });
+  } else {
+    // Auto-register student immediately on first @iiitnr.edu.in login
+    const baseRoll = normalizeRollNo(fbUser.email.split("@")[0]).replace(/[^A-Z0-9_-]/g, "");
+    let rollNo = baseRoll || `IIITNR${Date.now().toString().slice(-6)}`;
+    if (await store.findStudentByRoll(rollNo)) {
+      rollNo = `${rollNo}_${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+    }
+    const qrToken = generateQrToken(rollNo);
+    student = await store.insertStudent({
+      roll_no: rollNo,
+      name: fbUser.name,
+      email: fbUser.email,
+      phone: "",
+      branch: detectedBranch,
+      qr_token: qrToken,
+      google_sub: fbUser.sub,
+      role: listedAdmin ? "admin" : "student",
+    });
+    await broadcastUpdate("student-added");
+  }
+
+  res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": sessionCookie(fbUser) });
+  res.end(JSON.stringify({ user: fbUser, student }));
+}
+// Students need a college account. Admins and gate guards may use any Google account.
+async function mayEnter(email, settings) {
+  if (isAllowedCollegeEmail(email) || settings.adminEmails.includes(email)) return true;
+  return ["gatekeeper", "admin"].includes((await store.findStudentByEmail(email))?.role);
+}
+// Why a sign-in failed, for the logs. Never the address, only its domain.
+const logRefusal = (way, why, email = "") => console.warn(`Sign-in refused (${way}): ${why}${email ? ` [${email.split("@")[1]}]` : ""}`);
+
+const SESSION_SECONDS = 30 * 24 * 3600;
+const sessionCookie = ({ sub, email, name, picture }) =>
+  `iiitnr_gym_session=${encodeURIComponent(signToken({ sub, email, name, picture }, SESSION_SECONDS))}; Path=/; HttpOnly; SameSite=Lax${SECURE_COOKIE}; Max-Age=${SESSION_SECONDS}`;
+
+function googleClientFor(settings) {
+  return (
+    process.env.GOOGLE_CLIENT_ID ||
+    (settings.firebaseProjectId === "iiitnr-gym-app" ? "344752749340-jt07sa8careh1gs61t4q8eoprsjdmf41.apps.googleusercontent.com" : "")
+  );
+}
+// One nonce per browser, kept a while so two tabs or a retry don't cancel each other
+function signInNonce(req, res) {
+  const had = verifyToken(parseCookies(req).gym_nonce)?.n;
+  const n = had || crypto.randomBytes(18).toString("base64url");
+  res.setHeader("Set-Cookie", `gym_nonce=${encodeURIComponent(signToken({ n }, 3600))}; Path=/; HttpOnly; SameSite=Lax${SECURE_COOKIE}; Max-Age=3600`);
+  return n;
+}
+
 // The front desk only needs to know who someone is, so that is all it gets.
 const forGuard = (student) => ({ name: student.name, roll_no: student.roll_no, member_type: student.member_type || "student", gender: student.gender || "", photo: photoUrl(student) });
 function snapshotForGuard(snap) {
@@ -424,6 +493,8 @@ async function handleApi(req, res, url) {
   // ---------------- FIREBASE GOOGLE AUTH ----------------
   if (pathname === "/api/auth/me" && method === "GET") {
     const ctx = await getAuthContext(req);
+    // Someone who uses the app stays signed in: the month starts over every day they do
+    if (ctx.user && ctx.user.exp < Date.now() / 1000 + SESSION_SECONDS - 86400) res.setHeader("Set-Cookie", sessionCookie(ctx.user));
     const { settings } = ctx;
     // Same-screen sign-in needs <site>/__/auth/handler added to the Google
     // project's OAuth redirect URIs. Until that's done, AUTH_SAME_SCREEN stays
@@ -443,11 +514,7 @@ async function handleApi(req, res, url) {
           }
         : null;
 
-    const googleClientId =
-      process.env.GOOGLE_CLIENT_ID ||
-      (settings.firebaseProjectId === "iiitnr-gym-app"
-        ? "344752749340-jt07sa8careh1gs61t4q8eoprsjdmf41.apps.googleusercontent.com"
-        : "");
+    const googleClientId = googleClientFor(settings);
 
     return sendJson(res, 200, {
       user: ctx.user || null,
@@ -460,6 +527,8 @@ async function handleApi(req, res, url) {
       sameScreen,
       firebaseConfig,
       googleClientId,
+      // On only once this site is listed in the client's "Authorized JavaScript origins"
+      googlePopup: Boolean(googleClientId) && process.env.GOOGLE_POPUP === "1",
       allowedDomain: ALLOWED_DOMAIN,
     });
   }
@@ -486,50 +555,44 @@ async function handleApi(req, res, url) {
         settings.firebaseProjectId,
         [...settings.adminEmails, ...staffEmails]
       );
-      const listedAdmin = settings.adminEmails.includes(String(fbUser.email).toLowerCase());
-      let student = await store.findStudentForUser(fbUser.sub, fbUser.email);
-
-      const detectedBranch = detectBranchFromEmail(fbUser.email);
-
-      if (student) {
-        student = await store.updateStudent(student.id, {
-          google_sub: fbUser.sub,
-          email: fbUser.email,
-          name: student.name || fbUser.name,
-          branch: student.branch || detectedBranch,
-        });
-      } else {
-        // Auto-register student immediately on first @iiitnr.edu.in login
-        const baseRoll = normalizeRollNo(fbUser.email.split("@")[0]).replace(/[^A-Z0-9_-]/g, "");
-        let rollNo = baseRoll || `IIITNR${Date.now().toString().slice(-6)}`;
-        if (await store.findStudentByRoll(rollNo)) {
-          rollNo = `${rollNo}_${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
-        }
-        const qrToken = generateQrToken(rollNo);
-        student = await store.insertStudent({
-          roll_no: rollNo,
-          name: fbUser.name,
-          email: fbUser.email,
-          phone: "",
-          branch: detectedBranch,
-          qr_token: qrToken,
-          google_sub: fbUser.sub,
-          role: listedAdmin ? "admin" : "student",
-        });
-        await broadcastUpdate("student-added");
-      }
-
-
-      const sessionToken = signToken(fbUser, 7 * 24 * 3600);
-      res.writeHead(200, {
-        "Content-Type": "application/json; charset=utf-8",
-        "Set-Cookie": `iiitnr_gym_session=${encodeURIComponent(sessionToken)}; Path=/; HttpOnly; SameSite=Lax${SECURE_COOKIE}; Max-Age=${7 * 24 * 3600}`,
-      });
-      res.end(JSON.stringify({ user: fbUser, student }));
+      return await finishSignIn(res, fbUser, settings);
     } catch (err) {
+      logRefusal("firebase", err.message);
       return sendJson(res, 403, { error: err.message || "Firebase auth failed" });
     }
-    return;
+  }
+
+  // ---- Google, directly ----
+  // Same tab: off to Google, back at /__/auth/handler
+  if (pathname === "/api/auth/google/start" && method === "GET") {
+    const clientId = googleClientFor(await getSettingsMap());
+    if (!clientId) return sendJson(res, 400, { error: "Google sign-in isn't set up here" });
+    const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+    const nonce = signInNonce(req, res);
+    res.writeHead(302, {
+      Location: googleStartUrl({ clientId, nonce, redirectUri: `https://${host}/__/auth/handler`, hd: url.searchParams.has("staff") ? "" : ALLOWED_DOMAIN }),
+      "Cache-Control": "no-store",
+    });
+    return res.end();
+  }
+  // Same screen: what the browser's account sheet has to sign
+  if (pathname === "/api/auth/google/nonce" && method === "GET") return sendJson(res, 200, { nonce: signInNonce(req, res) });
+  if (pathname === "/api/auth/google" && method === "POST") {
+    const settings = await getSettingsMap();
+    const body = await readJsonBody(req);
+    const way = body.way === "screen" ? "screen" : "tab";
+    let who;
+    try {
+      who = await verifyGoogleIdToken(body.idToken, { clientId: googleClientFor(settings), nonce: verifyToken(parseCookies(req).gym_nonce)?.n });
+    } catch (err) {
+      logRefusal(way, err.message);
+      return sendJson(res, 403, { error: err.message });
+    }
+    if (!(await mayEnter(who.email, settings))) {
+      logRefusal(way, "not a college account", who.email);
+      return sendJson(res, 403, { error: `${who.email} isn't a college account. Choose your @${ALLOWED_DOMAIN} one.`, wrongAccount: true });
+    }
+    return finishSignIn(res, who, settings);
   }
 
   if (pathname === "/api/auth/logout" && method === "POST") {
@@ -1551,6 +1614,12 @@ function serveStatic(req, res, url) {
 // address. So /__/auth/* is passed through to <project>.firebaseapp.com, and
 // the page is told to use this site as its authDomain (see /api/auth/me).
 async function proxyFirebaseAuth(req, res, url) {
+  // Back from our own trip to Google: no query, the answer is after the #.
+  // Anything with a query is Firebase's own business.
+  if (url.pathname === "/__/auth/handler" && !url.search) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Frame-Options": "DENY" });
+    return res.end(CALLBACK_PAGE);
+  }
   const settings = await getSettingsMap();
   const upstream = settings.firebaseAuthDomain;
   if (!upstream || req.method !== "GET") {
