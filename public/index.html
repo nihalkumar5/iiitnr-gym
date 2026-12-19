@@ -40,7 +40,7 @@
       setTimeout(function () { d.classList.remove("booting"); }, 7000); // never stuck
     })(document.documentElement);
   </script>
-  <link rel="stylesheet" href="/styles.css?v=104" />
+  <link rel="stylesheet" href="/styles.css?v=105" />
   <script src="/vendor/qrcode.min.js" defer></script>
   <script type="module" src="/student.js?v=52"></script>
 </head>
@@ -78,17 +78,27 @@
     <div class="hub-in">
       <div class="hub-top"><img src="/iiitnr-logo.png" alt="" width="40" height="40" /><strong>IIITNR Pass</strong></div>
       <h1 id="hubTitle">Which pass?</h1>
-      <button type="button" id="hubGym" class="hub-tile is-gym"><span class="hub-text"><b>Gym pass</b><small>Show it at the gym door</small></span><span class="hub-rep" aria-hidden="true"><img alt="" /></span><i class="hub-go"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
-      <a id="hubGate" class="hub-tile is-gate" href="/gatepass"><span class="hub-text"><b>Gate pass</b><small>Going out or going home</small></span><span class="hub-rep" aria-hidden="true"><img alt="" /></span><i class="hub-go"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></a>
+      <button type="button" id="hubGym" class="hub-tile is-gym"><span class="hub-rays" aria-hidden="true"></span><span class="hub-text"><b>Gym pass</b><small>Show it at the gym door</small></span><span class="hub-rep" aria-hidden="true"><img alt="" /></span><i class="hub-go"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
+      <a id="hubGate" class="hub-tile is-gate" href="/gatepass"><span class="hub-sky" aria-hidden="true"><i></i><i></i><i></i></span><span class="hub-text"><b>Gate pass</b><small>Going out or going home</small></span><span class="hub-rep" aria-hidden="true"><img alt="" /></span><i class="hub-go"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></a>
     </div>
   </div>
   <script>
     (function () {
       var her = false;
       try { her = localStorage.getItem("look") === "her"; } catch (e) {}
-      var pics = document.querySelectorAll("#hub .hub-rep img"), who = her ? "her" : "rep";
-      pics[0].src = "/rep/" + who + "-lift.webp";
-      pics[1].src = "/rep/pax-happy.webp"; // the gate pass has its own character: a suitcase
+      // A still first, so the screen is never empty; the moving one takes over once it's here.
+      // Rep presses the bar, Pax waves goodbye (3D renders, 25 frames a second)
+      var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      [her ? "her-press" : "rep-press", "pax-wave"].forEach(function (name, i) {
+        var img = document.querySelectorAll("#hub .hub-rep img")[i];
+        img.src = "/rep/" + name + "-still.webp";
+        if (still) return;
+        addEventListener("load", function () {
+          var live = new Image();
+          live.onload = function () { img.src = live.src; };
+          live.src = "/rep/" + name + ".webp";
+        });
+      });
     })();
   </script>
   <div class="app-shell">
