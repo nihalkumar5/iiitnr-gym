@@ -153,7 +153,7 @@ function renderRoster() {
       const mins = inside ? Math.max(0, Math.round((now - new Date(String(row.entry_time).replace(" ", "T"))) / 60000)) : row.duration_minutes ?? 0;
       const when = inside ? `In at ${fmtTime(row.entry_time)}` : `${fmtTime(row.entry_time)} – ${fmtTime(row.exit_time)}`;
       return `<li>
-        ${face(row.name)}
+        ${face(row.name, row.photo)}
         <div class="who"><strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.roll_no)}</span><span>${escapeHtml(when)} · ${fmtSpan(mins)}</span></div>
         ${inside ? `<button type="button" data-out="${Number(row.visit_id)}" aria-label="Check out ${escapeHtml(row.name)}">Check out</button>` : `<em>Left</em>`}
       </li>`;
@@ -260,15 +260,15 @@ $("scanFeedback")?.addEventListener("click", (e) => {
   if (e.target.closest("[data-close]")) closeVerdict();
 });
 
-function remember(kind, name, roll, note) {
+function remember(kind, name, roll, photo = "") {
   if (!$("lastScans")) return;
-  lastScans.unshift({ kind, name, roll, note, at: new Date() });
+  lastScans.unshift({ kind, name, roll, photo, at: new Date() });
   lastScans.length = Math.min(lastScans.length, 5);
   $("lastScans").innerHTML = lastScans
     .map((x) => {
       const t = `${x.at.getHours() % 12 || 12}:${String(x.at.getMinutes()).padStart(2, "0")} ${x.at.getHours() < 12 ? "AM" : "PM"}`;
       const word = x.kind === "entry" ? "In" : x.kind === "exit" ? "Out" : "Stopped";
-      return `<li>${face(x.name)}<div class="who"><strong>${escapeHtml(x.name)}</strong><span>${escapeHtml(x.roll)} · ${t}</span></div><em class="${x.kind}">${word}</em></li>`;
+      return `<li>${face(x.name, x.photo)}<div class="who"><strong>${escapeHtml(x.name)}</strong><span>${escapeHtml(x.roll)} · ${t}</span></div><em class="${x.kind}">${word}</em></li>`;
     })
     .join("");
 }
@@ -291,7 +291,7 @@ async function submitScan(code, method = "QR", override = false, confirmExit = f
       who: s,
       note: isEntry ? (res.capacityWarning ? "The gym is full now" : "") : `${fmtSpan(res.visit.duration_minutes)} in the gym`,
     });
-    remember(isEntry ? "entry" : "exit", s.name, s.roll_no);
+    remember(isEntry ? "entry" : "exit", s.name, s.roll_no, s.photo || "");
     if (res.snapshot) renderSnapshot(res.snapshot);
   } catch (err) {
     beep("error");

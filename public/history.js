@@ -55,7 +55,7 @@ async function loadHistory() {
               const out = v.exit_time;
               const typed = v.entry_method === "MANUAL" ? " · typed in" : "";
               const how = v.exit_method === "AUTO" ? " · forgot to scan out" : v.exit_method === "CLOSE" ? " · gym closed" : "";
-              return `<li>${face(v.name)}
+              return `<li>${face(v.name, v.photo)}
                 <div class="who"><strong>${escapeHtml(v.name)}</strong><span>${escapeHtml(v.roll_no)}${v.branch ? ` · ${escapeHtml(v.branch)}` : ""}</span>
                 <span>${escapeHtml(fmtTime(v.entry_time))}${out ? ` – ${escapeHtml(fmtTime(out))}` : ""}${typed}${how}</span></div>
                 <em class="${out ? "" : "in"}">${out ? fmtSpan(v.duration_minutes ?? 0) : "Inside"}</em></li>`;

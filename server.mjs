@@ -249,11 +249,24 @@ async function getAuthContext(req) {
   };
 }
 
+const photoVer = (photo) => (photo ? `${photo.length}${photo.slice(-6).replace(/[^A-Za-z0-9]/g, "")}` : "");
+const photoUrl = (s) => (s?.photo ? `/api/students/${s.id}/photo?v=${encodeURIComponent(photoVer(s.photo))}` : "");
+async function photoMapFor(rows) {
+  const ids = new Set(rows.map((r) => Number(r.student_id)).filter(Boolean));
+  if (!ids.size) return new Map();
+  const all = await store.listStudents("");
+  const map = new Map();
+  for (const s of all) {
+    if (ids.has(Number(s.id)) && s.photo) map.set(Number(s.id), photoUrl(s));
+  }
+  return map;
+}
+
 // The front desk only needs to know who someone is, so that is all it gets.
-const forGuard = (student) => ({ name: student.name, roll_no: student.roll_no, member_type: student.member_type || "student", gender: student.gender || "" });
+const forGuard = (student) => ({ name: student.name, roll_no: student.roll_no, member_type: student.member_type || "student", gender: student.gender || "", photo: photoUrl(student) });
 function snapshotForGuard(snap) {
   // gender: so the desk can see a man still inside when women's hours begin
-  const row = ({ visit_id, name, roll_no, entry_time, exit_time, gender }) => ({ visit_id, name, roll_no, entry_time, exit_time, gender });
+  const row = ({ visit_id, name, roll_no, entry_time, exit_time, gender, photo }) => ({ visit_id, name, roll_no, entry_time, exit_time, gender, photo: photo || "" });
   return {
     gymName: snap.gymName,
     maxCapacity: snap.maxCapacity,
@@ -336,6 +349,8 @@ async function getStatusSnapshot() {
     store.countStudents(),
     store.countBanned(),
   ]);
+  const photos = await photoMapFor([...inside, ...recentVisits, ...today]);
+  const withPhoto = (v) => photos.get(Number(v.student_id)) || "";
   const insideList = inside.map((v) => ({
     visit_id: v.id,
     entry_time: v.entry_time,
@@ -346,8 +361,10 @@ async function getStatusSnapshot() {
     branch: v.branch,
     gender: v.gender,
     member_type: v.member_type || "student",
+    photo: withPhoto(v),
   }));
-  const todayList = today.map(({ id, student_id, ...rest }) => ({ visit_id: id, ...rest }));
+  const recentWithPhoto = recentVisits.map((v) => ({ ...v, photo: withPhoto(v) }));
+  const todayList = today.map(({ id, ...rest }) => ({ visit_id: id, ...rest, photo: withPhoto(rest) }));
 
   return {
     gymName: settings.gymName,
@@ -359,7 +376,7 @@ async function getStatusSnapshot() {
     todayVisits: todayList.length,
     insideList,
     todayList,
-    recentVisits,
+    recentVisits: recentWithPhoto,
     timing,
   };
 }
@@ -835,9 +852,12 @@ async function handleApi(req, res, url) {
       500,
       Math.max(1, parseInt(url.searchParams.get("limit") || "150", 10) || 150)
     );
-    const rows = (await store.queryVisits({ ...visitFilters(url), limit })).map(
-      ({ id, entry_time, exit_time, duration_minutes, entry_method, exit_method, roll_no, name, branch }) => ({
+    const rawRows = await store.queryVisits({ ...visitFilters(url), limit });
+    const photos = await photoMapFor(rawRows);
+    const rows = rawRows.map(
+      ({ id, student_id, entry_time, exit_time, duration_minutes, entry_method, exit_method, roll_no, name, branch }) => ({
         id, entry_time, exit_time, duration_minutes, entry_method, exit_method, roll_no, name, branch,
+        photo: photos.get(Number(student_id)) || "",
       })
     );
     return sendJson(res, 200, { visits: rows });
@@ -1001,7 +1021,7 @@ async function handleApi(req, res, url) {
       const locked = row.id === me.student?.id ? "self" : listed ? "listed" : "";
       const { photo, ...rest } = row;
       // photo_v changes when the picture does, so the browser fetches the new one
-      const photo_v = photo ? `${photo.length}${photo.slice(-6).replace(/[^A-Za-z0-9]/g, "")}` : "";
+      const photo_v = photoVer(photo);
       return { ...rest, has_photo: Boolean(photo), photo_v, member_type: row.member_type || "student", role: listed ? "admin" : row.role || "student", locked };
     });
     return sendJson(res, 200, { students });
@@ -1333,7 +1353,9 @@ async function handleApi(req, res, url) {
 
   const photoMatch = pathname.match(/^\/api\/students\/(\d+)\/photo$/);
   if (photoMatch && method === "GET") {
-    if (!(await requireAdmin(req))) return sendJson(res, 403, { error: "Admin access required" });
+    if (!(await requireAdmin(req)) && !(await requireGatekeeper(req))) {
+      return sendJson(res, 403, { error: "Staff access required" });
+    }
     const member = await store.getStudent(Number(photoMatch[1]));
     const m = String(member?.photo || "").match(/^data:(image\/[a-z]+);base64,(.+)$/);
     if (!m) return sendJson(res, 404, { error: "No photo" });

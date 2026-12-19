@@ -1,10 +1,10 @@
 // Makes the site an app: it opens without a connection, and a student's pass
 // still shows at the gate when the network doesn't.
-const SHELL = "shell-v14"; // bump when a picture changes: pictures are kept until then
+const SHELL = "shell-v17"; // bump when a picture changes: pictures are kept until then
 const MINE = "mine-v1"; // this student's own data; wiped on sign-out
 const PAGES = ["/", "/progress", "/profile"];
 const FILES = [
-  "/styles.css?v=95", "/student.js?v=47", "/progress.js?v=25", "/profile.js?v=32",
+  "/styles.css?v=98", "/student.js?v=47", "/progress.js?v=25", "/profile.js?v=32",
   "/shared.js?v=29", "/mascot.js?v=23", "/onboarding.js?v=27", "/buddies.js?v=6", "/vendor/qrcode.min.js",
   "/iiitnr-logo.png", "/iiitnr-mark.webp", "/icon-192.png", "/icon-512.png", "/manifest.json",
   "/rep/rep-happy.webp", "/rep/rep-lift.webp", "/rep/rep-excited.webp", "/rep/rep-sleepy.webp", "/rep/rep-fired.webp",

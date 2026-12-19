@@ -154,7 +154,7 @@ function renderDashboard(snap) {
     $("dashInsideList").innerHTML = inside.length
       ? inside
           .slice(0, 5)
-          .map((r) => `<li>${face(r.name)}<div class="who"><strong>${escapeHtml(r.name)}</strong><span>${escapeHtml(r.roll_no)}</span></div><em>${escapeHtml(fmtTime(r.entry_time))}</em></li>`)
+          .map((r) => `<li>${face(r.name, r.photo)}<div class="who"><strong>${escapeHtml(r.name)}</strong><span>${escapeHtml(r.roll_no)}</span></div><em>${escapeHtml(fmtTime(r.entry_time))}</em></li>`)
           .join("")
       : `<li class="rows-none">The gym is empty right now.</li>`;
   }
@@ -165,7 +165,7 @@ function renderDashboard(snap) {
           .slice(0, 6)
           .map((v) => {
             const out = Boolean(v.exit_time);
-            return `<li>${face(v.name)}<div class="who"><strong>${escapeHtml(v.name)}</strong><span>${out ? `Left at ${escapeHtml(fmtTime(v.exit_time))}, stayed ${fmtSpan(v.duration_minutes ?? 0)}` : `Came in at ${escapeHtml(fmtTime(v.entry_time))}`}</span></div><em class="${out ? "out" : "in"}">${out ? "Out" : "In"}</em></li>`;
+            return `<li>${face(v.name, v.photo)}<div class="who"><strong>${escapeHtml(v.name)}</strong><span>${out ? `Left at ${escapeHtml(fmtTime(v.exit_time))}, stayed ${fmtSpan(v.duration_minutes ?? 0)}` : `Came in at ${escapeHtml(fmtTime(v.entry_time))}`}</span></div><em class="${out ? "out" : "in"}">${out ? "Out" : "In"}</em></li>`;
           })
           .join("")
       : `<li class="rows-none">Nothing yet. Check-ins show up here.</li>`;
