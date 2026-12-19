@@ -7076,10 +7076,27 @@ html[data-theme="dark"] .side-switch a[aria-current="true"]:not([href^="/?"]) { 
 /* Dashboard, desktop: Rep stands big beside the count, not small in the far corner */
 @media (min-width: 1024px) {
   .dsh-now { container-type: inline-size; }
-  .dsh-now:has(.dsh-split) .dsh-rep { right: 7cqw; top: auto; bottom: 22px; }
+  .dsh-now:has(.dsh-split) .dsh-rep { right: 5cqw; top: auto; bottom: 22px; }
   .dsh-now:has(.dsh-split) .dsh-rep .mascot { --m-size: min(54cqw, 352px) !important; }
   /* everyone inside is a dot: keep them on his left */
   .dsh-now .dsh-pegs { max-width: max(180px, 36cqw); }
   .dsh-tiles { min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 1024px) and (max-width: 1199px) { .dsh-tiles { gap: 8px; } .dsh-tiles .dsh-tile { padding-inline: 12px; } .dsh-now .dsh-pegs { max-width: 150px; } }
+/* wide enough: he stands in the middle of the space beside the count */
+@container (min-width: 430px) { .dsh-now:has(.dsh-split) .dsh-rep { right: auto; left: calc(50% + 100px); translate: -53.9% 0; } }
+@container (max-width: 429px) { .dsh-now:has(.dsh-split) .dsh-rep { right: 18px; } .dsh-now:has(.dsh-split) .dsh-rep .mascot { --m-size: 182px !important; } }
+@media (max-width: 1023px) { .dsh-rep { right: 16px; top: 34px; } }
+
+/* alive: a weight shift from foot to foot, deeper breaths, and a lean towards the pointer */
+.dsh-body { display: block; cursor: pointer; rotate: var(--lean, 0deg); translate: var(--step, 0) 0; transform-origin: 50% 96%; transition: rotate 0.5s var(--ease-ios), translate 0.5s var(--ease-ios); }
+.dsh-body .mascot { transform-origin: 52% 96%; animation: rep-sway 4.4s ease-in-out infinite; }
+.dsh-body .mascot:not(.is-hop):is(.mood-happy, .mood-proud, .mood-curious) .mascot-body { animation: rep-breathe 2.2s ease-in-out infinite; }
+.dsh-body .mascot.mood-lift:not(.is-hop) .mascot-body { animation: m-pump 1.5s ease-in-out infinite; }
+.dsh-body .mascot.mood-sleepy { animation-duration: 7s; }
+.dsh-say { position: absolute; z-index: 2; right: 58%; top: -6px; padding: 12px 17px; border-radius: 22px 22px 6px 22px; background: #fff; color: #1c1917; font: 700 1.05rem/1 var(--fl-font); letter-spacing: -0.02em; white-space: nowrap; opacity: 0; pointer-events: none; transform-origin: 100% 100%; }
+.dsh-say.show { animation: rep-say 3.4s both; }
+@keyframes rep-sway { 0%, 100% { transform: rotate(-2.4deg) translateX(-3px); } 50% { transform: rotate(2.4deg) translateX(3px); } }
+@keyframes rep-breathe { 0%, 100% { transform: none; } 50% { transform: scale(1.035, 0.955); } }
+@keyframes rep-say { 0% { opacity: 0; transform: scale(0.6); } 8%, 86% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .dsh-body, .dsh-body .mascot { animation: none; transition: none; } }

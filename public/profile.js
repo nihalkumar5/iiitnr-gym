@@ -508,21 +508,24 @@ function twoLines(ctx, text, maxWidth) {
   return [first, words.join(" ")].filter(Boolean).map((t) => fitText(ctx, t, maxWidth));
 }
 
-// Draws the same badge as the page, at print size, as a PNG.
+// Draws the same badge as the page, at print size, as a PNG. Wide on a computer,
+// like a printed card; tall on a phone, so it fills the screen at the gate.
 $("downloadIdBtn").addEventListener("click", async () => {
   if (!currentStudent) return;
   const s = currentStudent;
   const FONT = '"Bricolage Grotesque", "Inter Tight", system-ui, sans-serif';
-  const [seal, rep] = await Promise.all([
+  const tall = matchMedia("(max-width: 860px)").matches;
+  const [seal, photo, rep] = await Promise.all([
     loadImage("/iiitnr-logo.png"),
+    s.photo && !s.is_banned ? loadImage(s.photo) : null,
     loadImage(`/rep/${s.gender === "Female" ? "her" : "rep"}-${s.is_banned ? "sad" : "happy"}.webp`),
     document.fonts.load(`700 60px ${FONT}`),
     document.fonts.load(`500 24px ${FONT}`),
   ]);
   const INK = "#1c1917";
-  const W = 1012;
-  const H = 660;
-  const P = 44;
+  const W = tall ? 1080 : 1012;
+  const H = tall ? 1720 : 660;
+  const P = tall ? 64 : 44;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -539,6 +542,33 @@ $("downloadIdBtn").addEventListener("click", async () => {
     ctx.fill();
   };
 
+  // Their photo in a white ring, or Rep
+  const portrait = (cx, cy, r) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = "#dfe4ff";
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    if (photo) ctx.drawImage(photo, cx - r, cy - r, r * 2, r * 2);
+    else if (rep) ctx.drawImage(rep, cx - r * 1.05, cy - r * 1.2, r * 2, r * 2); // his picture sits low in its frame
+    ctx.restore();
+  };
+  const save = () => {
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = `${s.roll_no}-gym-id-card.png`;
+    a.click();
+  };
+  const slots = s.gender ? slotsFor(latestTiming, s.gender) : [];
+  const who = s.member_type === "staff" ? s.email || s.roll_no : s.roll_no;
+  const branch = s.member_type === "staff" ? "Staff" : s.branch || "IIIT-NR";
+  const role = s.is_banned ? "Banned" : (s.role !== "student" && ROLE_LABEL[s.role]) || (s.member_type === "staff" ? "Staff" : "Student");
+
   // Card, flower and lanyard slot
   roundRect(ctx, 0, 0, W, H, 56);
   ctx.clip();
@@ -548,14 +578,19 @@ $("downloadIdBtn").addEventListener("click", async () => {
   ctx.fillStyle = getComputedStyle($("idCardFace").querySelector(".fl-flower")).fill;
   for (let i = 0; i < 8; i++) {
     ctx.save();
-    ctx.translate(W - 150, 130);
+    ctx.translate(W - 150, tall ? 330 : 130);
     ctx.rotate((i * Math.PI) / 4);
+    if (tall) ctx.scale(1.9, 1.9);
     ctx.beginPath();
     ctx.ellipse(0, -150, 48, 122, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
   box(W / 2 - 70, 24, 140, 16, 8, INK);
+  if (tall) {
+    drawTall();
+    return save();
+  }
 
   // Seal and gym name
   ctx.beginPath();
@@ -575,7 +610,6 @@ $("downloadIdBtn").addEventListener("click", async () => {
   text("Member ID", P + 88, 128, 500, 23, "#2f3670");
 
   // Role pill
-  const role = s.is_banned ? "Banned" : ROLE_LABEL[s.role] || "Student";
   ctx.font = `700 24px ${FONT}`;
   ctx.letterSpacing = "0px";
   const rw = ctx.measureText(role).width + 48;
@@ -584,7 +618,8 @@ $("downloadIdBtn").addEventListener("click", async () => {
 
   // Rep stands on the white panel
   const panelY = 400;
-  if (rep) ctx.drawImage(rep, W - P - 300, panelY - 283, 300, 300);
+  if (photo) portrait(W - P - 130, panelY - 130, 104);
+  else if (rep) ctx.drawImage(rep, W - P - 300, panelY - 283, 300, 300);
 
   // Name and roll number
   ctx.font = `700 72px ${FONT}`;
@@ -592,7 +627,7 @@ $("downloadIdBtn").addEventListener("click", async () => {
   const lines = twoLines(ctx, s.name, 560);
   const top = lines.length > 1 ? 224 : 268;
   lines.forEach((l, i) => text(l, P, top + i * 70, 700, 72, INK, -2.5));
-  text(s.member_type === "staff" ? s.email || s.roll_no : s.roll_no, P, top + (lines.length - 1) * 70 + 48, 500, 30, "#2f3670");
+  text(who, P, top + (lines.length - 1) * 70 + 48, 500, 30, "#2f3670");
 
   // Panel: QR and details
   box(28, panelY, W - 56, H - panelY - 28, 40, "#ffffff");
@@ -602,21 +637,89 @@ $("downloadIdBtn").addEventListener("click", async () => {
     ctx.drawImage(qrImg, 56, panelY + 24, 184, 184);
     ctx.imageSmoothingEnabled = true;
   }
-  const slots = s.gender ? slotsFor(latestTiming, s.gender) : [];
   const field = (k, v, x, y, w) => {
     text(k, x, y, 500, 22, "#78716c");
     ctx.font = `700 30px ${FONT}`;
     ctx.letterSpacing = "-0.6px";
     text(fitText(ctx, v, w), x, y + 36, 700, 30, INK, -0.6);
   };
-  field("Branch", s.member_type === "staff" ? "Staff" : s.branch || "IIIT-NR", 280, panelY + 52, 300);
+  field("Branch", branch, 280, panelY + 52, 300);
   field("Hours", s.gender || "Not chosen", 620, panelY + 52, 320);
   field("You can come at", slots.join("   ") || "–", 280, panelY + 146, W - 280 - 60);
 
-  const a = document.createElement("a");
-  a.href = canvas.toDataURL("image/png");
-  a.download = `${s.roll_no}-gym-id-card.png`;
-  a.click();
+  save();
+
+  // Tall card: everything on one middle line, with a QR big enough to scan off the screen
+  function drawTall() {
+    const mid = W / 2;
+    const centre = (t, y, weight, size, color = INK, track = 0, max = W - P * 2) => {
+      ctx.font = `${weight} ${size}px ${FONT}`;
+      ctx.letterSpacing = `${track}px`;
+      const fit = fitText(ctx, t, max);
+      text(fit, mid - ctx.measureText(fit).width / 2, y, weight, size, color, track);
+    };
+    // Seal, gym name, role
+    ctx.beginPath();
+    ctx.arc(P + 46, 136, 46, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    if (seal) ctx.drawImage(seal, P + 5, 95, 82, 82);
+    ctx.font = `700 42px ${FONT}`;
+    ctx.letterSpacing = "-0.8px";
+    text(fitText(ctx, gymTitle, 480), P + 112, 130, 700, 42, INK, -0.8);
+    text("Member ID", P + 112, 170, 500, 30, "#2f3670");
+    ctx.font = `700 32px ${FONT}`;
+    ctx.letterSpacing = "0px";
+    const rw = ctx.measureText(role).width + 60;
+    box(W - P - rw, 102, rw, 68, 34, s.is_banned ? "#c42032" : "#ffffff");
+    text(role, W - P - rw + 30, 147, 700, 32, s.is_banned ? "#ffffff" : INK);
+
+    portrait(mid, 400, 160);
+
+    // Name on one line if it fits, else two; then everything below follows it
+    let size = 92;
+    let lines;
+    for (; ; size -= 6) {
+      ctx.font = `800 ${size}px ${FONT}`;
+      ctx.letterSpacing = `${-size * 0.045}px`;
+      const words = s.name.trim().split(/\s+/);
+      const whole = ctx.measureText(s.name).width <= W - P * 2;
+      lines = whole ? [s.name] : twoLines(ctx, s.name, W - P * 2);
+      if (whole || size <= 62 || (words.length > 1 && !lines.some((l) => l.endsWith("…")))) break;
+    }
+    let y = 690;
+    if (lines.length > 1) y -= 34;
+    lines.forEach((l, i) => centre(l, y + i * size, 800, size, INK, -size * 0.045));
+    y += (lines.length - 1) * size + 60;
+    centre(who, y, 700, 40, "#2f3670", s.member_type === "staff" ? 0 : 2.4);
+
+    // Panel: the QR, then their details
+    const top = 850;
+    box(28, top, W - 56, H - top - 28, 56, "#ffffff");
+    if (typeof window.qrcode === "function") {
+      const qr = window.qrcode(0, "M");
+      qr.addData(s.qr_token);
+      qr.make();
+      const n = qr.getModuleCount();
+      const cell = Math.floor(470 / n); // whole pixels, so every square is sharp
+      const x0 = Math.round(mid - (n * cell) / 2);
+      ctx.fillStyle = "#000000";
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(x0 + c * cell, top + 56 + r * cell, cell, cell);
+    }
+    const line = top + 590;
+    const pair = (k, v, x, w) => {
+      text(k, x, line, 500, 30, "#78716c");
+      ctx.font = `700 44px ${FONT}`;
+      ctx.letterSpacing = "-1px";
+      text(fitText(ctx, v, w), x, line + 52, 700, 44, INK, -1);
+    };
+    pair("Branch", branch, 92, 400);
+    pair("Hours", s.gender || "Not chosen", mid + 40, 400);
+    text("You can come at", 92, line + 124, 500, 30, "#78716c");
+    ctx.font = `700 40px ${FONT}`;
+    ctx.letterSpacing = "-0.8px";
+    text(fitText(ctx, slots.join("   ") || "–", W - 184), 92, line + 174, 700, 40, INK, -0.8);
+  }
 });
 
 $("printIdBtn").addEventListener("click", () => window.print());

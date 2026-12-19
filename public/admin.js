@@ -15,7 +15,7 @@ import {
   ROLES,
   roleInfo,
 } from "/shared.js?v=29";
-import { mascot, setMood } from "/mascot.js?v=23";
+import { hop, mascot, setMood } from "/mascot.js?v=23";
 
 // One script for the three admin screens: dashboard, members, settings.
 const PAGE = document.body.dataset.page || "admin";
@@ -39,6 +39,83 @@ const { refresh, loadRoleNav } = initShell(PAGE, (snap) => {
   }
   if (unlocked && PAGE === "members") loadAdminStudents();
 });
+
+// ---------- Rep on the dashboard ----------
+// He sways and breathes on his own (styles), does something every few seconds,
+// leans towards the pointer, and reacts when someone really comes in or leaves.
+const rep = { base: "", act: 0, busyUntil: 0, people: null };
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+function repAct(mood, ms) {
+  clearTimeout(rep.act);
+  rep.busyUntil = Date.now() + ms;
+  if (rep.base === mood) hop($("dashRep"));
+  else setMood($("dashRep"), mood);
+  rep.act = setTimeout(() => {
+    rep.busyUntil = 0;
+    setMood($("dashRep"), rep.base);
+  }, ms);
+}
+function repSay(text) {
+  const el = $("dashSay");
+  el.textContent = text;
+  el.classList.remove("show");
+  void el.offsetWidth;
+  el.classList.add("show");
+}
+function liveRep(mood, inside) {
+  const spot = $("dashRep");
+  const first = !spot.firstElementChild;
+  rep.base = mood;
+  if (first) {
+    spot.innerHTML = mascot(mood, { size: 156 });
+    // drawn and ready before he needs them, so a change of pose never stutters
+    for (const m of ["excited", "curious", "proud"]) Object.assign(new Image(), { src: `/rep/rep-${m}.webp` }).decode().catch(() => {});
+    startRep(spot);
+  } else if (Date.now() > rep.busyUntil) setMood(spot, mood);
+
+  // Who came or went since last time
+  const now = new Map(inside.map((r) => [String(r.visit_id ?? r.student_id ?? r.roll_no), String(r.name || "").split(/\s+/)[0]]));
+  if (rep.people) {
+    const came = [...now].filter(([k]) => !rep.people.has(k)).map(([, n]) => n);
+    const left = [...rep.people].filter(([k]) => !now.has(k)).map(([, n]) => n);
+    if (came.length) {
+      repSay(came.length === 1 ? `${came[0]} is in!` : `${came.length} just came in!`);
+      if (!still.matches) repAct("excited", 2600);
+    } else if (left.length) {
+      repSay(left.length === 1 ? `Bye, ${left[0]}!` : `${left.length} just left`);
+      if (!still.matches) repAct("proud", 2200);
+    }
+  }
+  rep.people = now;
+}
+function startRep(spot) {
+  if (still.matches) return;
+  const idle = [["excited", 2000], ["", 0], ["curious", 2200], ["excited", 1600], ["proud", 2000]];
+  let turn = 0;
+  const next = () => {
+    setTimeout(() => {
+      // only when he has nothing better to do, and someone can see him
+      if (!document.hidden && rep.base === "happy" && Date.now() > rep.busyUntil) {
+        const [mood, ms] = idle[turn++ % idle.length];
+        if (mood) repAct(mood, ms);
+        else hop(spot);
+      }
+      next();
+    }, 3200 + Math.random() * 2000);
+  };
+  next();
+  setTimeout(() => rep.base === "happy" && Date.now() > rep.busyUntil && repAct("excited", 1800), 900); // hello
+  const card = spot.closest(".dsh-now");
+  card.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse") return;
+    const r = spot.getBoundingClientRect();
+    const x = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / r.width));
+    spot.style.setProperty("--lean", `${(x * 7).toFixed(1)}deg`);
+    spot.style.setProperty("--step", `${(x * 12).toFixed(1)}px`);
+  });
+  card.addEventListener("pointerleave", () => ["--lean", "--step"].forEach((v) => spot.style.removeProperty(v)));
+  spot.addEventListener("click", () => repAct("excited", 1600));
+}
 
 // ---------- Dashboard ----------
 function renderDashboard(snap) {
@@ -69,8 +146,7 @@ function renderDashboard(snap) {
       `<div class="dsh-split"><span class="m"><b>${crowd.men}</b>${crowd.men === 1 ? "man" : "men"}</span><span class="f"><b>${crowd.women}</b>${crowd.women === 1 ? "woman" : "women"}</span>${crowd.staff ? `<span class="s"><b>${crowd.staff}</b>staff</span>` : ""}</div>` +
       (cap > 60 ? `<b><i style="width:${pct}%"></i></b>` : dots.join(""));
     const mood = crowd.full ? "sad" : crowd.busy ? "lift" : closed && !n ? "sleepy" : "happy";
-    if (!$("dashRep").firstElementChild) $("dashRep").innerHTML = mascot(mood, { size: 148 });
-    else setMood($("dashRep"), mood);
+    liveRep(mood, inside);
   }
 
   // Check-ins per hour, 5 AM to 10 PM

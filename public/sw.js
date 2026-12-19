@@ -4,7 +4,7 @@ const SHELL = "shell-v10"; // bump when a picture changes: pictures are kept unt
 const MINE = "mine-v1"; // this student's own data; wiped on sign-out
 const PAGES = ["/", "/progress", "/profile"];
 const FILES = [
-  "/styles.css?v=91", "/student.js?v=45", "/progress.js?v=25", "/profile.js?v=31",
+  "/styles.css?v=92", "/student.js?v=45", "/progress.js?v=25", "/profile.js?v=32",
   "/shared.js?v=29", "/mascot.js?v=23", "/onboarding.js?v=27", "/buddies.js?v=5", "/vendor/qrcode.min.js",
   "/iiitnr-logo.png", "/icon-192.png", "/icon-512.png", "/manifest.json",
   "/rep/rep-happy.webp", "/rep/rep-lift.webp", "/rep/rep-excited.webp", "/rep/rep-sleepy.webp", "/rep/rep-fired.webp",
