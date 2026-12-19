@@ -14,3 +14,4 @@ firebase-key*.json
 *serviceAccount*.json
 android/
 scripts/
+deploy/

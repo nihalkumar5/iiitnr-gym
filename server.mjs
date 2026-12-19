@@ -1675,7 +1675,7 @@ export async function handler(req, res) {
 
 // On Vercel the platform calls handler(); run a server only when started directly
 if (!process.env.VERCEL && process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  http.createServer(handler).listen(PORT, "0.0.0.0", () => {
+  http.createServer(handler).listen(PORT, process.env.HOST || "0.0.0.0", () => {
     console.log(`IIIT-NR Gym Entry/Exit App running at http://localhost:${PORT} (data: ${store.kind})`);
   });
 }
