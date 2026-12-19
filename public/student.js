@@ -1,6 +1,6 @@
-import { $, api, escapeHtml, initShell, daysToSet, showDialog, openActionMenu, slotsFor, toast, crowdOf, notify, chime, getPref, onLive, icon, stopPush } from "/shared.js?v=29";
-import { runOnboarding } from "/onboarding.js?v=27";
-import { initBuddies } from "/buddies.js?v=6";
+import { $, api, escapeHtml, initShell, daysToSet, showDialog, openActionMenu, slotsFor, toast, crowdOf, notify, chime, getPref, onLive, icon, stopPush } from "/shared.js?v=30";
+import { runOnboarding } from "/onboarding.js?v=28";
+import { initBuddies } from "/buddies.js?v=7";
 import { mascot, setMood } from "/mascot.js?v=23";
 
 const state = {
@@ -689,12 +689,6 @@ $("duoDisk").innerHTML = mascot("happy", { size: 124, who: "disk" });
 $("weekTwins").innerHTML = mascot("happy", { size: 112, who: "twins" });
 // Keep "time left" and the now marker honest while the page stays open
 setInterval(renderStatus, 60000);
-if ($("loginMascot")) {
-  $("loginMascot").innerHTML =
-    mascot("happy", { size: 136, who: "disk" }) +
-    mascot("happy", { size: 136, who: "sip" }) +
-    mascot("excited", { size: 190, label: "Rep the kettlebell, with his gym friends" });
-}
 
 initShell("home", (snap) => {
   gymName = snap.gymName;
@@ -912,9 +906,51 @@ async function signInWithCollegeGoogle({ staff = false } = {}) {
   if (btnText) btnText.textContent = "Continue with Google";
 }
 
+// Phone sign-in: Rep stands on the sheet, however tall an error makes it
+const sheet = document.querySelector(".lg-sheet");
+if (sheet && "ResizeObserver" in window) new ResizeObserver(() => sheet.offsetHeight && $("loginFlowCard").style.setProperty("--sheet-h", `${sheet.offsetHeight}px`)).observe(sheet);
+
+// Rep talks on the sign-in screen: how the gym is right now, then a nudge
+let sayTimer = null;
+let sayTurn = 0;
+function repLines() {
+  const t = state.timing;
+  const inside = crowdOf(state.snap || {}).n;
+  const till = String(t?.activeRange || "").split(/\s*[–-]\s*/).pop().replace(":00", "");
+  const lines = [];
+  const said = matchMedia("(min-width: 1024px)").matches; // the desktop poster already has this in words
+  if (!said && t?.activeSession === "Closed") lines.push("Gym's closed. I'm still here!");
+  else if (!said && till) lines.push(`Open till ${till}. Coming?`);
+  if (inside && !said) lines.push(inside === 1 ? "1 person's in. Join them!" : `${inside} people are in. Join them!`);
+  return [...lines, "I'll hold this. You sign in.", "Just one more rep!", "Skipping today? Not allowed."];
+}
+function repSays(text) {
+  const el = $("lgSay");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove("show");
+  void el.offsetWidth;
+  el.classList.add("show");
+}
+function repTalks() {
+  clearTimeout(sayTimer);
+  if (!document.body.classList.contains("is-landing")) return;
+  if (!document.hidden) {
+    const lines = repLines();
+    repSays(lines[sayTurn++ % lines.length]);
+  }
+  sayTimer = setTimeout(repTalks, 4600);
+}
+function repReplies(text) {
+  clearTimeout(sayTimer);
+  repSays(text);
+  sayTimer = setTimeout(repTalks, 6000);
+}
+
 // The launch screen goes once the first real screen is ready: Home or Sign-in.
-// The first time, the light gets to come on before it opens.
-const SPLASH_MIN = 1650; // ms; the intro in the splash styles is done by then
+// It doesn't fade away, it becomes that screen: Rep walks into his place there
+// and the lime closes in to the card he belongs to.
+const SPLASH_MIN = 1400; // ms; he is up and the name is out by then
 let leaving = false;
 function bootDone() {
   const d = document.documentElement;
@@ -922,14 +958,70 @@ function bootDone() {
   leaving = true;
   const { quick = true, start = 0 } = window.splash || {};
   const shown = start ? performance.now() - start : 0;
-  setTimeout(() => {
-    d.classList.add("booted");
-    d.classList.remove("booting");
-    setTimeout(() => {
-      $("splash")?.remove();
-      d.classList.add("splash-gone");
-    }, 1000);
-  }, quick ? 0 : Math.max(0, SPLASH_MIN - shown));
+  setTimeout(() => leaveSplash(d, quick), quick ? 0 : Math.max(0, SPLASH_MIN - shown));
+}
+function leaveSplash(d, quick) {
+  const splash = $("splash");
+  const gone = () => {
+    splash?.remove();
+    d.classList.add("splash-gone");
+    sayTimer = setTimeout(repTalks, 650);
+  };
+  const landing = document.body.classList.contains("is-landing");
+  const card = landing ? document.querySelector(".lg-scene") : $("homeStatus");
+  const theirs = landing ? document.querySelector(".lg-scene .bg-rep img") : document.querySelector("#hsMascot .mascot-img");
+  // measured before the screen starts its own entrance, so this is where things end up
+  const c = card?.getBoundingClientRect();
+  const to = theirs?.getBoundingClientRect();
+  d.classList.add("booted");
+  d.classList.remove("booting");
+  if (!splash || matchMedia("(prefers-reduced-motion: reduce)").matches) return gone();
+
+  const phone = matchMedia("(max-width: 1023px)").matches;
+  // Phone sign-in starts exactly as the splash ends, so it simply takes over
+  if (landing && phone) {
+    splash.classList.add("is-leaving");
+    return setTimeout(gone, quick ? 0 : 160);
+  }
+  const ours = splash.querySelector(".bg-rep img");
+  const covered = document.querySelector(".ob, .pv.open");
+  if (covered || !c?.width || !theirs || !splash.animate) {
+    splash.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "ease-out", fill: "forwards" });
+    return setTimeout(gone, 250);
+  }
+  const W = innerWidth;
+  const H = innerHeight;
+  const ms = quick ? 460 : 720;
+  const move = { duration: ms, easing: "cubic-bezier(0.7, 0, 0.16, 1)", fill: "forwards" };
+  splash.classList.add("is-leaving");
+  const look = getComputedStyle(card);
+  // a card painted with a gradient has no colour to turn into: stay solid until the end
+  const solid = /^rgb\(/.test(look.backgroundColor) && look.backgroundImage === "none" ? look.backgroundColor : getComputedStyle(splash).backgroundColor;
+  splash.animate(
+    [
+      { clipPath: "inset(0px 0px 0px 0px round 0px)" },
+      { clipPath: `inset(${Math.max(0, c.top)}px ${Math.max(0, W - c.right)}px ${Math.max(0, H - c.bottom)}px ${Math.max(0, c.left)}px round ${look.borderTopLeftRadius})`, backgroundColor: solid },
+    ],
+    move
+  );
+  const from = ours.getBoundingClientRect();
+  // In his other poses he is drawn at another distance: match the body, feet on the same spot
+  const grow = landing ? 1 : 1.04;
+  const size = to.width * grow;
+  const x = to.left - (size - to.width) / 2;
+  const y = to.top - (size - to.width) * 0.97;
+  const box = splash.querySelector(".bg-rep");
+  box.style.clipPath = "none";
+  ours.style.animation = "none";
+  ours.animate(
+    [
+      { transform: "none" },
+      { transform: `translate(${x - from.left}px, ${y - from.top}px) scale(${size / from.width})` },
+    ],
+    move
+  );
+  setTimeout(() => splash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: "ease-out", fill: "forwards" }), ms - 60);
+  setTimeout(gone, ms + 130);
 }
 
 async function loadAuth() {
@@ -1047,7 +1139,12 @@ async function loadAuth() {
   }
 }
 
-$("googleLoginBtn").addEventListener("click", () => signInWithCollegeGoogle());
+$("googleLoginBtn").addEventListener("click", () => {
+  repReplies("Let's go!");
+  signInWithCollegeGoogle();
+});
+// Something went wrong and the sheet says what: he says it's fine
+new MutationObserver(() => !$("authErrorBanner").classList.contains("hidden") && repReplies("Oops. One more try?")).observe($("authErrorBanner"), { attributes: true, attributeFilter: ["class"] });
 $("staffLoginBtn").addEventListener("click", () => signInWithCollegeGoogle({ staff: true }));
 
 $("logoutBtn").addEventListener("click", async () => {

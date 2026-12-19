@@ -1,4 +1,4 @@
-import { $, api, escapeHtml, face, fmtSpan, fmtTime, initShell } from "/shared.js?v=29";
+import { $, api, escapeHtml, face, fmtSpan, fmtTime, initShell } from "/shared.js?v=30";
 import { mascot } from "/mascot.js?v=23";
 
 let currentStatus = "all";

@@ -26,36 +26,20 @@
       setTimeout(function () { d.classList.remove("booting"); }, 7000); // never stuck
     })(document.documentElement);
   </script>
-  <link rel="stylesheet" href="/styles.css?v=100" />
+  <link rel="stylesheet" href="/styles.css?v=101" />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js" />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="/vendor/qrcode.min.js" defer></script>
-  <script type="module" src="/student.js?v=48"></script>
+  <script type="module" src="/student.js?v=49"></script>
 </head>
 <body data-page="home">
-  <!-- Launch screen: the crew in silhouette, the light comes on, then it opens onto the app -->
+  <!-- Launch screen: one colour, one name, one very big Rep. It then turns into the
+       screen behind it: the sign-in scene, or the lime card on Home. -->
   <div id="splash" aria-hidden="true">
-    <span class="sp-mark"></span>
-    <span class="sp-beam"></span>
-    <div class="sp-stage">
-      <span class="sp-ring"></span>
-      <span class="sp-pool"></span>
-      <div class="sp-crew">
-        <span class="sp-one sp-disk"><img src="/rep/disk-happy.webp" alt="" /></span>
-        <span class="sp-one sp-sip"><img src="/rep/sip-happy.webp" alt="" /></span>
-        <span class="sp-one sp-rep"><img alt="" /></span>
-      </div>
-      <div class="sp-brand">
-        <div class="sp-eyebrow"><img src="/iiitnr-logo.png" alt="" width="18" height="18" /><span>IIIT NAYA RAIPUR</span></div>
-        <b class="sp-name">
-          <span class="sp-word"><i style="--i:0">I</i><i style="--i:1">I</i><i style="--i:2">I</i><i style="--i:3">T</i><i style="--i:4">-</i><i style="--i:5">N</i><i style="--i:6">R</i></span>
-          <span class="sp-word sp-accent"><i style="--i:7">G</i><i style="--i:8">Y</i><i style="--i:9">M</i></span>
-        </b>
-        <p class="sp-sub">Digital Pass &amp; Live Access</p>
-        <span class="sp-bar"><i></i></span>
-      </div>
-    </div>
+    <span class="bg-seal"></span>
+    <b class="bg-title"><span><i>IIIT-NR</i></span><span><i>Gym</i></span></b>
+    <div class="bg-rep"><img alt="" /></div>
   </div>
   <script>
     (function (d, w) {
@@ -68,18 +52,11 @@
       } catch (e) {}
       w.splash = { quick: quick, start: 0 };
       if (quick) d.classList.add("sp-quick");
-      var crew = document.querySelector(".sp-crew");
-      crew.querySelector(".sp-rep img").src = "/rep/" + (her ? "her" : "rep") + "-lift.webp";
-      var pics = [].slice.call(crew.querySelectorAll("img"));
-      // Each picture three times: the dark shape, the lit one over it, and its reflection
-      pics.forEach(function (p) {
-        var lit = p.cloneNode(), floor = p.cloneNode();
-        p.className = "sp-dark"; lit.className = "sp-lit"; floor.className = "sp-floor";
-        p.parentNode.appendChild(lit); p.parentNode.appendChild(floor);
-      });
+      var rep = document.querySelector("#splash img");
+      rep.src = her ? "/rep/her-lift.webp" : "/rep/rep-giant.webp";
       function go() { if (!w.splash.start) { w.splash.start = performance.now(); d.classList.add("sp-go"); } }
-      // Nobody is shown before their picture is ready, but a slow one can't hold the app
-      Promise.all(pics.map(function (p) { return p.decode().catch(function () {}); })).then(go);
+      // He isn't shown before his picture is ready, but a slow one can't hold the app
+      rep.decode().catch(function () {}).then(go);
       setTimeout(go, 900);
     })(document.documentElement, window);
   </script>
@@ -141,44 +118,25 @@
 
       <main class="container">
         <div class="home">
-          <!-- Sign in: full-screen landing, Google only -->
-          <div id="loginFlowCard" class="landing sky-gym no-print">
-            <div class="landing-card">
-            <div class="landing-brand">
-              <img class="landing-seal" src="/iiitnr-logo.png" alt="IIIT Naya Raipur" width="44" height="44" />
-              <span class="landing-brand-text"><strong>IIIT-NR Gym</strong><small>IIIT Naya Raipur</small></span>
+          <!-- Sign in. Phone: the scene fills the screen and the sheet carries the button.
+               Desktop: the words on the left, the scene as a poster on the right. -->
+          <div id="loginFlowCard" class="lg no-print">
+            <div class="lg-brand"><img src="/iiitnr-logo.png" alt="IIIT Naya Raipur" width="40" height="40" /><strong>IIIT-NR Gym</strong></div>
+            <div class="lg-copy">
+              <h1 class="bg-title"><span><i>Your gym pass,</i></span><span><i>one tap away</i></span></h1>
+              <p>Sign in with your college account. Your pass, your hours and your streak are waiting.</p>
             </div>
-            <div class="landing-hero" aria-hidden="true">
-              <div class="landing-deco">
-                <span class="sun"></span>
-                <svg class="puff p1" viewBox="0 0 260 120"><g fill="#fff"><circle cx="70" cy="74" r="40"/><circle cx="118" cy="52" r="48"/><circle cx="170" cy="60" r="42"/><circle cx="212" cy="82" r="30"/><rect x="34" y="72" width="204" height="46" rx="23"/></g></svg>
-                <svg class="puff p2" viewBox="0 0 260 120"><g fill="#fff"><circle cx="70" cy="74" r="40"/><circle cx="118" cy="52" r="48"/><circle cx="170" cy="60" r="42"/><circle cx="212" cy="82" r="30"/><rect x="34" y="72" width="204" height="46" rx="23"/></g></svg>
-                <svg class="float f-db" viewBox="0 0 64 32"><g fill="#ffb48d"><rect x="2" y="4" width="10" height="24" rx="4"/><rect x="12" y="8" width="7" height="16" rx="3"/><rect x="45" y="8" width="7" height="16" rx="3"/><rect x="52" y="4" width="10" height="24" rx="4"/><rect x="18" y="13" width="28" height="6" rx="3"/></g></svg>
-                <svg class="float f-kb" viewBox="0 0 40 44"><g fill="#ffbf9e"><path d="M10 16 Q20 -2 30 16" fill="none" stroke="#ffbf9e" stroke-width="6" stroke-linecap="round"/><ellipse cx="20" cy="28" rx="17" ry="15"/></g></svg>
-                <svg class="float f-bt" viewBox="0 0 24 48"><g fill="#ffc4a6"><rect x="8" y="0" width="8" height="6" rx="2"/><rect x="3" y="7" width="18" height="40" rx="7"/></g><rect x="3" y="20" width="18" height="10" fill="#ffd9c6"/></svg>
-                <svg class="float f-s1" viewBox="0 0 24 24"><path d="M12 0 C13 8 16 11 24 12 C16 13 13 16 12 24 C11 16 8 13 0 12 C8 11 11 8 12 0Z" fill="#ffa57a"/></svg>
-                <svg class="float f-s2" viewBox="0 0 24 24"><path d="M12 0 C13 8 16 11 24 12 C16 13 13 16 12 24 C11 16 8 13 0 12 C8 11 11 8 12 0Z" fill="#ffb995"/></svg>
-                <svg class="float f-s3" viewBox="0 0 24 24"><path d="M12 0 C13 8 16 11 24 12 C16 13 13 16 12 24 C11 16 8 13 0 12 C8 11 11 8 12 0Z" fill="#ffc8ab"/></svg>
+            <div class="lg-scene">
+              <span class="bg-seal" aria-hidden="true"></span>
+              <div class="lg-poster">
+                <p class="bg-title" aria-hidden="true"><span><i>Just one</i></span><span><i>more Rep.</i></span></p>
+                <p id="lpNow" class="lp-now hidden"><i id="lpDot" class="status-dot" aria-hidden="true"></i><strong id="lpTitle"></strong><span id="lpSub"></span></p>
               </div>
-              <svg class="cloud-bank back" viewBox="0 0 420 160" preserveAspectRatio="none" aria-hidden="true"><g class="cb-fill"><circle cx="20" cy="104" r="58"/><circle cx="104" cy="74" r="60"/><circle cx="196" cy="62" r="56"/><circle cx="288" cy="76" r="62"/><circle cx="388" cy="96" r="64"/><rect x="0" y="100" width="420" height="60"/></g></svg>
-              <span id="loginMascot" class="landing-mascot"></span>
-              <svg class="cloud-bank front" viewBox="0 0 420 160" preserveAspectRatio="none" aria-hidden="true"><g fill="#ffffff"><circle cx="-6" cy="122" r="56"/><circle cx="74" cy="114" r="50"/><circle cx="146" cy="128" r="46"/><circle cx="226" cy="118" r="54"/><circle cx="306" cy="126" r="48"/><circle cx="398" cy="112" r="60"/><rect x="0" y="126" width="420" height="34"/></g></svg>
+              <p id="lgSay" class="lg-say" aria-hidden="true"></p>
+              <div class="bg-rep" aria-hidden="true"><img src="/rep/rep-giant.webp" alt="" /></div>
             </div>
-            <!-- Desktop only: the words on the gym poster, with today's real status -->
-            <div class="landing-poster">
-              <p class="lp-title">Just one<br/>more Rep.</p>
-              <p id="lpNow" class="lp-now hidden"><i id="lpDot" class="status-dot" aria-hidden="true"></i><strong id="lpTitle"></strong><span id="lpSub"></span></p>
-              <dl id="lpHours" class="lp-hours hidden">
-                <div><dt>Women</dt><dd id="lpWomen"></dd></div>
-                <div><dt>Men</dt><dd id="lpMen"></dd></div>
-              </dl>
-            </div>
-            <div class="landing-copy">
-              <h1>Your gym pass,<br/>one tap away</h1>
-              <p>Sign in with your college account. I&rsquo;ll keep your pass, your hours and your streak.</p>
-            </div>
-            <div class="landing-actions">
-              <button id="googleLoginBtn" type="button" class="landing-google">
+            <div class="lg-sheet">
+              <button id="googleLoginBtn" type="button" class="lg-google">
                 <span class="g-badge"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
                   <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/>
                   <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
@@ -191,9 +149,12 @@
               <div id="authSetupHint" class="setup-hint hidden">
                 Google sign-in isn&rsquo;t set up yet. Add the Firebase details to the server settings first.
               </div>
-              <p class="landing-note">Only <strong>@iiitnr.edu.in</strong> accounts<br/><button type="button" id="staffLoginBtn">Staff? Sign in here</button></p>
+              <p class="lg-note"><span>Only <b>@iiitnr.edu.in</b> accounts</span><button type="button" id="staffLoginBtn">Staff sign in</button></p>
             </div>
-            </div>
+            <dl id="lpHours" class="lg-hours hidden">
+              <div><dt>Women</dt><dd id="lpWomen"></dd></div>
+              <div><dt>Men</dt><dd id="lpMen"></dd></div>
+            </dl>
           </div>
 
           <div id="noticeSlot" class="no-print"></div>

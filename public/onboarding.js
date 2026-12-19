@@ -1,6 +1,6 @@
 // First-login onboarding: Rep, the mascot, asks one question at a time in a
 // speech bubble, types it out, then reacts to each answer.
-import { api, escapeHtml, icon, applyLook, dayPicker, daysToSet, slotsFor } from "/shared.js?v=29";
+import { api, escapeHtml, icon, applyLook, dayPicker, daysToSet, slotsFor } from "/shared.js?v=30";
 import { mascot, setMood, hop, cloud } from "/mascot.js?v=23";
 
 const GOALS = [

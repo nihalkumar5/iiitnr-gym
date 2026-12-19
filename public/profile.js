@@ -1,4 +1,4 @@
-import { $, api, applyLook, dayPicker, daysToSet, escapeHtml, initShell, slotsFor, DAY_NAMES, toast, setAvatar, showDialog, icon } from "/shared.js?v=29";
+import { $, api, applyLook, dayPicker, daysToSet, escapeHtml, initShell, slotsFor, DAY_NAMES, toast, setAvatar, showDialog, icon } from "/shared.js?v=30";
 import { mascot } from "/mascot.js?v=23";
 
 let gymTitle = "IIIT-NR Gym";

@@ -4,10 +4,10 @@ const SHELL = "shell-v20"; // bump when a picture changes: pictures are kept unt
 const MINE = "mine-v1"; // this student's own data; wiped on sign-out
 const PAGES = ["/", "/progress", "/profile"];
 const FILES = [
-  "/styles.css?v=100", "/student.js?v=48", "/progress.js?v=25", "/profile.js?v=32",
-  "/shared.js?v=29", "/mascot.js?v=23", "/onboarding.js?v=27", "/buddies.js?v=6", "/vendor/qrcode.min.js",
+  "/styles.css?v=101", "/student.js?v=49", "/progress.js?v=26", "/profile.js?v=33",
+  "/shared.js?v=30", "/mascot.js?v=23", "/onboarding.js?v=28", "/buddies.js?v=7", "/vendor/qrcode.min.js",
   "/iiitnr-logo.png", "/iiitnr-mark.webp", "/icon-192.png", "/icon-512.png", "/manifest.json",
-  "/rep/rep-happy.webp", "/rep/rep-lift.webp", "/rep/rep-excited.webp", "/rep/rep-sleepy.webp", "/rep/rep-fired.webp",
+  "/rep/rep-happy.webp", "/rep/rep-giant.webp", "/rep/rep-excited.webp", "/rep/rep-sleepy.webp", "/rep/rep-fired.webp",
   "/rep/disk-happy.webp", "/rep/sip-happy.webp", "/rep/twins-happy.webp",
 ];
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com", "api.fontshare.com", "cdn.fontshare.com"];

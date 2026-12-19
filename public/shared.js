@@ -444,7 +444,7 @@ function applyTheme() {
   else delete document.documentElement.dataset.theme;
   const bar = document.querySelector("meta[name=theme-color]");
   const landing = document.body.classList.contains("is-landing");
-  if (bar) bar.content = dark ? (landing ? "#34440d" : "#1d1e20") : landing ? "#cbf266" : "#ffffff";
+  if (bar) bar.content = dark ? (landing ? "#26330f" : "#1d1e20") : landing ? "#cbf266" : "#ffffff";
   document.querySelectorAll("[data-theme-choice]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeChoice === t));
   document.querySelectorAll(".tp-seg").forEach((seg) => seg.style.setProperty("--i", THEMES.indexOf(t)));
 }
