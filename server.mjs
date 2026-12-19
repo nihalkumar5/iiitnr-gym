@@ -16,9 +16,11 @@ import {
   cleanTrainingDays,
   computeStreaks,
 } from "./lib/util.mjs";
+import { isPushSubscription, sendPush, vapidKeys } from "./lib/push.mjs";
 import { store } from "./lib/store/index.mjs";
 import {
   ALLOWED_DOMAIN,
+  getSessionSecret,
   getSessionUser,
   isAllowedCollegeEmail,
   signToken,
@@ -101,7 +103,51 @@ const VALID_ROLES = new Set(["student", "gatekeeper", "admin"]);
 // In and out within this many minutes is a double scan, not a workout
 const RESCAN_MINUTES = 2;
 // What a friend can send. Fixed lines keep pings friendly and spam-free.
-const PING_MESSAGES = ["Gym chalein?", "I'm at the gym. Come!", "Leg day today?", "Skipping today? Not allowed."];
+const PING_MESSAGES = ["Gym chalein?", "I'm at the gym. Come!", "Leg day today?", "Skipping today? Not allowed.", "On my way!", "Not today"];
+const PING_EVERY = 10; // minutes between two pings to the same friend
+const firstName = (name) => String(name || "").trim().split(/\s+/)[0];
+
+// Minutes until `mine` (my last ping to them) allows another. Answering is always allowed.
+function pingWait(mine, theirs, now) {
+  if (!mine || (theirs && theirs.at >= mine.at)) return 0;
+  return Math.max(0, PING_EVERY - diffMinutes(mine.at, now));
+}
+
+// What the buddy list shows: their last ping to me (today's, not last week's),
+// whether I've answered it, and how long until I can ping them again
+function pingState(mine, theirs, now) {
+  const ago = theirs ? diffMinutes(theirs.at, now) : Infinity;
+  return {
+    wait: pingWait(mine, theirs, now),
+    ping: ago < 12 * 60 ? { message: theirs.message, ago, answered: Boolean(mine && mine.at > theirs.at) } : null,
+  };
+}
+
+const pushAccepted = (link, by) =>
+  pushTo(link.from_id, { kind: "friend", title: `${by.name} is your gym buddy now`, body: "Ping them when you're going.", tag: `buddy-${link.id}`, url: "/#buddies" });
+
+// Notify every device this member turned notifications on for. Returns how many
+// it reached. Awaited, because a serverless function stops once it has answered.
+async function pushTo(studentId, payload) {
+  try {
+    const subs = await store.pushSubsOf(studentId);
+    const results = await Promise.all(
+      subs.map(async (sub) => {
+        const r = await sendPush(sub, payload, {
+          secret: getSessionSecret(),
+          subject: "https://iiitnr-gym.vercel.app",
+          ttl: payload.kind === "ping" ? 2 * 3600 : 3 * 86400, // an old "Gym chalein?" helps nobody
+        });
+        if (r === "gone") await store.deletePushSub(sub.endpoint, studentId);
+        return r;
+      })
+    );
+    return results.filter((r) => r === "ok").length;
+  } catch (err) {
+    console.error("Push failed:", err.message);
+    return 0;
+  }
+}
 const VALID_GOALS = new Set(["muscle", "fat-loss", "strength", "fitness", "active"]);
 const VALID_EXPERIENCE = new Set(["beginner", "intermediate", "advanced"]);
 
@@ -1040,6 +1086,26 @@ async function handleApi(req, res, url) {
     return sendJson(res, 201, { student: created });
   }
 
+  // ---------------- NOTIFICATIONS ----------------
+  // A device turns push on (POST) or off (DELETE). The key is public by design.
+  if (pathname === "/api/push") {
+    const { student: me } = await getAuthContext(req);
+    if (!me) return sendJson(res, 401, { error: "Sign in first" });
+    if (method === "GET") return sendJson(res, 200, { key: vapidKeys(getSessionSecret()).publicKey });
+    const body = await readJsonBody(req);
+    if (method === "POST") {
+      const sub = { endpoint: String(body.endpoint || ""), p256dh: String(body.keys?.p256dh || ""), auth: String(body.keys?.auth || "") };
+      if (!isPushSubscription(sub)) return sendJson(res, 400, { error: "This browser's notifications aren't supported" });
+      await store.savePushSub(me.id, sub, nowLocalIso());
+      return sendJson(res, 200, { ok: true });
+    }
+    if (method === "DELETE") {
+      await store.deletePushSub(String(body.endpoint || ""), me.id);
+      return sendJson(res, 200, { ok: true });
+    }
+    return sendJson(res, 405, { error: "Not allowed" });
+  }
+
   // ---------------- GYM BUDDIES ----------------
   // Friends see whether each other is in the gym, and can send a "Gym chalein?" ping.
   if (pathname.startsWith("/api/friends") || pathname === "/api/pings") {
@@ -1050,6 +1116,7 @@ async function handleApi(req, res, url) {
     if (pathname === "/api/friends" && method === "GET") {
       const links = await store.friendLinksOf(me.id);
       const inside = new Set((await store.insideVisits()).map((v) => Number(v.student_id)));
+      const now = nowLocalIso();
       const people = [];
       for (const link of links) {
         const otherId = Number(link.from_id) === Number(me.id) ? link.to_id : link.from_id;
@@ -1065,6 +1132,7 @@ async function handleApi(req, res, url) {
           // only friends learn whether you're in the gym
           inside: status === "friend" ? inside.has(Number(other.id)) : undefined,
           id: other.id,
+          ...(status === "friend" ? pingState(link.pings?.[me.id], link.pings?.[other.id], now) : {}),
         });
       }
       const order = { incoming: 0, friend: 1, outgoing: 2 };
@@ -1087,11 +1155,14 @@ async function handleApi(req, res, url) {
       if (existing) {
         // They asked first: asking back means yes
         await store.acceptFriendLink(existing.id);
-        await broadcastUpdate("friends");
+        await Promise.all([broadcastUpdate("friends"), pushAccepted(existing, me)]);
         return sendJson(res, 200, { ok: true, accepted: true, name: other.name });
       }
-      await store.addFriendLink(me.id, other.id);
-      await broadcastUpdate("friends");
+      const link = await store.addFriendLink(me.id, other.id);
+      await Promise.all([
+        broadcastUpdate("friends"),
+        pushTo(other.id, { kind: "friend", title: `${me.name} wants to be gym buddies`, body: "Tap to accept.", tag: `friend-${link.id}`, url: "/#buddies" }),
+      ]);
       return sendJson(res, 201, { ok: true, name: other.name });
     }
 
@@ -1102,8 +1173,9 @@ async function handleApi(req, res, url) {
       if (!mine) return sendJson(res, 404, { error: "Request not found" });
       if (linkMatch[2] && method === "POST") {
         if (Number(link.to_id) !== Number(me.id)) return sendJson(res, 403, { error: "Only they can accept it" });
+        if (link.status === "accepted") return sendJson(res, 200, { ok: true });
         await store.acceptFriendLink(link.id);
-        await broadcastUpdate("friends");
+        await Promise.all([broadcastUpdate("friends"), pushAccepted(link, me)]);
         return sendJson(res, 200, { ok: true });
       }
       if (!linkMatch[2] && method === "DELETE") {
@@ -1118,14 +1190,18 @@ async function handleApi(req, res, url) {
       const to = await store.getStudent(Number(body.to));
       const link = to && (await store.friendLinkBetween(me.id, to.id));
       if (!link || link.status !== "accepted") return sendJson(res, 403, { error: "You can only ping your friends" });
-      const last = await store.lastPing(me.id, to.id);
+      const at = (p) => p && { message: p.message, at: p.created_at };
+      const [mine, theirs] = await Promise.all([store.lastPing(me.id, to.id), store.lastPing(to.id, me.id)]);
       const now = nowLocalIso();
-      const wait = last ? 10 - diffMinutes(last.created_at, now) : 0;
-      if (wait > 0) return sendJson(res, 429, { error: `You just pinged ${to.name.split(/\s+/)[0]}. Try again in ${wait} min.` });
+      const wait = pingWait(at(mine), at(theirs), now);
+      if (wait > 0) return sendJson(res, 429, { error: `You just pinged ${firstName(to.name)}. Try again in ${wait} min.` });
       const message = PING_MESSAGES.includes(body.message) ? body.message : PING_MESSAGES[0];
-      await store.addPing(me.id, to.id, message, now);
-      await broadcastUpdate("ping");
-      return sendJson(res, 200, { ok: true });
+      const id = await store.addPing(me.id, to.id, message, now);
+      const [, devices] = await Promise.all([
+        broadcastUpdate("ping"),
+        pushTo(to.id, { kind: "ping", title: `${firstName(me.name)}: ${message}`, body: "From your gym buddy", tag: `ping-${id}`, url: "/#buddies", from: Number(me.id) }),
+      ]);
+      return sendJson(res, 200, { ok: true, devices });
     }
 
     if (pathname === "/api/pings" && method === "GET") {
@@ -1133,7 +1209,7 @@ async function handleApi(req, res, url) {
       const out = [];
       for (const p of pings) {
         const from = await store.getStudent(p.from_id);
-        if (from) out.push({ from: from.name, photo: from.photo || "", message: p.message, at: p.created_at });
+        if (from) out.push({ id: String(p.id), from: from.name, photo: from.photo || "", message: p.message, at: p.created_at });
       }
       return sendJson(res, 200, { pings: out });
     }

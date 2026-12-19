@@ -1,6 +1,6 @@
-import { $, api, escapeHtml, initShell, daysToSet, showDialog, openActionMenu, slotsFor, toast, crowdOf, notify, chime, getPref, onLive } from "/shared.js?v=27";
-import { runOnboarding } from "/onboarding.js?v=24";
-import { initBuddies } from "/buddies.js?v=2";
+import { $, api, escapeHtml, initShell, daysToSet, showDialog, openActionMenu, slotsFor, toast, crowdOf, notify, chime, getPref, onLive, icon, stopPush } from "/shared.js?v=28";
+import { runOnboarding } from "/onboarding.js?v=26";
+import { initBuddies } from "/buddies.js?v=3";
 import { mascot, setMood } from "/mascot.js?v=23";
 
 const state = {
@@ -54,6 +54,26 @@ function renderHeader() {
   }
 }
 
+// "9:00 AM – 11:30 AM" → "9–11:30 AM", to fit the sign-in poster
+function shortSlot(slot) {
+  const [from = "", to = ""] = String(slot).replace(/:00/g, "").split(/\s*[–-]\s*/);
+  const sameHalf = from.slice(-2) === to.slice(-2);
+  return `${sameHalf ? from.replace(/ (AM|PM)$/, "") : from}–${to}`.replace(/ (AM|PM)/g, "\u00a0$1");
+}
+
+// The poster beside the desktop sign-in: is the gym open, and today's hours
+function renderPoster(title, sub) {
+  const t = state.timing;
+  const inside = crowdOf(state.snap).n;
+  $("lpDot").className = $("hsDot").className;
+  $("lpTitle").textContent = title;
+  $("lpSub").textContent = inside ? `${inside} inside now` : { "Female hours": "Women's hours", "Male hours": "Men's hours" }[sub] || sub;
+  $("lpNow").classList.remove("hidden");
+  $("lpWomen").textContent = (t.femaleSlots || []).map(shortSlot).join(", ");
+  $("lpMen").textContent = (t.maleSlots || []).map(shortSlot).join(", ");
+  $("lpHours").classList.toggle("hidden", !t.enforceGenderTiming || !t.femaleSlots?.length || !t.maleSlots?.length);
+}
+
 function renderStatus() {
   const snap = state.snap;
   const t = state.timing;
@@ -84,6 +104,7 @@ function renderStatus() {
     sub = `Until ${endOf(t.activeRange)}. Yours come next.`;
     dot.classList.add("other");
   }
+  if (!student) renderPoster(title, sub);
   // Not their turn: what matters is when it is
   if (gender && !dot.classList.contains("open")) {
     const own = nextOpening(slotsFor(t, gender), nowMin);
@@ -482,11 +503,10 @@ async function loadWeekSummary() {
   }
 }
 
-// ---- Install as an app ----
-let installEvent = null;
+// ---- Install as an app (phones only: a computer is never asked) ----
 const isApp = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isAndroid = /android/i.test(navigator.userAgent);
+const isIos = !isAndroid && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 // The APK lives on the site itself. Android asks once to allow installs from the browser.
 function downloadApk() {
   const a = document.createElement("a");
@@ -504,51 +524,123 @@ function downloadApk() {
   });
 }
 
-// Signed out on an Android phone's browser: offer the app on the sign-in screen too
-if (isAndroid && !isApp()) $("landingApk")?.classList.remove("hidden");
-
-function offerInstall() {
-  let later = 0;
+const APK_URL = `${/^(localhost|127\.)/.test(location.hostname) ? "https://iiitnr-gym.vercel.app" : location.origin}/app/iiitnr-gym.apk`;
+const TWO_WEEKS = 14 * 86400000;
+const recently = (key) => {
   try {
-    later = Number(localStorage.getItem("installLater") || 0);
+    return Date.now() - Number(localStorage.getItem(key) || 0) < TWO_WEEKS;
+  } catch {
+    return false; // private mode
+  }
+};
+const remember = (key) => {
+  try {
+    localStorage.setItem(key, String(Date.now()));
   } catch {
     // private mode
   }
-  // Android phones get the real app (an APK download); others add the site to the home screen
-  const apk = isAndroid && !isApp();
-  const show = !isApp() && (apk || installEvent || isIos) && state.currentPassStudent && Date.now() - later > 14 * 86400000;
+};
+
+// Signed in, but in a phone's browser. Android downloads the app, and an
+// iPhone adds the site to its home screen.
+function offerInstall() {
+  const show = (isAndroid || isIos) && !isApp() && Boolean(state.currentPassStudent) && !state.viewing && !recently("installLater");
   $("installCard").classList.toggle("hidden", !show);
-  if (apk) {
-    $("installCard").querySelector("strong").textContent = "Get the Android app";
-    $("installCard").querySelector("span").textContent = "Your pass, pings and notices in one tap.";
+  if (!show) return;
+  if (isAndroid) {
+    $("installTitle").textContent = "Get the Android app";
+    $("installText").textContent = "Your pass, pings and notices in one tap.";
     $("installBtn").textContent = "Download";
+    clearTimeout(appPopupTimer);
+    appPopupTimer = setTimeout(maybeAppPopup, 1600); // once the launch screen has gone
   }
 }
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  installEvent = e;
-  offerInstall();
-});
-window.addEventListener("appinstalled", () => {
-  installEvent = null;
-  $("installCard").classList.add("hidden");
-});
+
+// The popup comes once after signing in, and never over something they're using
+let appPopupTimer = null;
+function maybeAppPopup() {
+  const busy = onboardingOpen || $("passSheet").classList.contains("open") || document.querySelector(".verdict, .dlg");
+  if (busy || !state.currentPassStudent?.onboarded_at || recently("appPopupAt")) return;
+  remember("appPopupAt");
+  openAppPopup();
+}
+
+// A sheet of paper taped to the screen, with the app drawn on it
+function openAppPopup() {
+  if (document.querySelector(".pp")) return;
+  let code = "";
+  if (typeof window.qrcode === "function") {
+    const qr = window.qrcode(0, "M");
+    qr.addData(APK_URL);
+    qr.make();
+    code = qr.createDataURL(6, 6);
+  }
+  const wrap = document.createElement("div");
+  wrap.className = "dlg pp";
+  wrap.innerHTML = `
+    <div class="dlg-backdrop"></div>
+    <div class="pp-sheet" role="dialog" aria-modal="true" aria-labelledby="ppTitle" aria-describedby="ppText">
+      <i class="pp-tape"></i>
+      <button type="button" class="pp-x" aria-label="Close">&times;</button>
+      <div class="pp-art" aria-hidden="true">
+        <div class="pp-phone">
+          <b>Your gym pass</b>
+          <span class="pp-pass">
+            ${mascot("happy", { size: 92 })}
+            ${code ? `<img src="${code}" alt="" />` : ""}
+          </span>
+        </div>
+      </div>
+      <div class="pp-copy">
+        <h2 id="ppTitle">Your gym pass, <mark>in your pocket</mark></h2>
+        <p id="ppText">Get the Android app. Your pass, pings and notices in one tap.</p>
+        <button type="button" class="pp-get">${icon("download")}<span>Download the app</span></button>
+        <button type="button" class="pp-no">Not now</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  const before = document.activeElement;
+  const close = () => {
+    document.removeEventListener("keydown", onKey, true);
+    wrap.classList.remove("open");
+    setTimeout(() => wrap.remove(), 300);
+    before?.focus?.({ preventScroll: true });
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      return close();
+    }
+    if (e.key !== "Tab") return;
+    // keep the keyboard inside the sheet
+    const stops = [...wrap.querySelectorAll("button")];
+    const edge = e.shiftKey ? stops[0] : stops.at(-1);
+    if (document.activeElement === edge || !wrap.contains(document.activeElement)) {
+      e.preventDefault();
+      (e.shiftKey ? stops.at(-1) : stops[0]).focus();
+    }
+  };
+  document.addEventListener("keydown", onKey, true);
+  wrap.querySelector(".dlg-backdrop").addEventListener("click", close);
+  wrap.querySelector(".pp-x").addEventListener("click", close);
+  wrap.querySelector(".pp-no").addEventListener("click", close);
+  wrap.querySelector(".pp-get").addEventListener("click", () => {
+    close();
+    downloadApk();
+  });
+  requestAnimationFrame(() => wrap.classList.add("open"));
+  setTimeout(() => wrap.querySelector(".pp-get").focus({ preventScroll: true }), 60);
+}
+
+// Our own card does the asking, so the browser's banner stays away
+window.addEventListener("beforeinstallprompt", (e) => e.preventDefault());
+window.addEventListener("appinstalled", () => $("installCard").classList.add("hidden"));
 $("installLater").addEventListener("click", () => {
-  try {
-    localStorage.setItem("installLater", String(Date.now()));
-  } catch {
-    // private mode
-  }
+  remember("installLater");
   $("installCard").classList.add("hidden");
 });
-$("installBtn").addEventListener("click", async () => {
-  if (isAndroid && !isApp()) return downloadApk();
-  if (installEvent) {
-    installEvent.prompt();
-    await installEvent.userChoice;
-    installEvent = null;
-    return offerInstall();
-  }
+$("installBtn").addEventListener("click", () => {
+  if (isAndroid) return downloadApk();
   // iPhone has no install button for websites: show the two taps
   showDialog({
     title: "Add it in two taps",
@@ -582,6 +674,7 @@ async function maybeOnboard(data) {
         showPassCard(saved);
         renderHeader();
         renderStatus();
+        offerInstall();
       }
       loadWeekSummary();
     },
@@ -737,13 +830,29 @@ async function signInWithCollegeGoogle({ staff = false } = {}) {
   if (btnText) btnText.textContent = "Continue with Google";
 }
 
-// The launch screen goes once the first real screen is ready: Home or Sign-in
+// The launch screen goes once the first real screen is ready: Home or Sign-in.
+// Rep finishes the rep he is on (so nothing snaps), jumps, and the curtain lifts.
+const REPS_FROM = 1000; // ms after he drops in; both match the splash keyframes
+const REP_MS = 750;
+const JUMP_MS = 480;
+let leaving = false;
 function bootDone() {
   const d = document.documentElement;
-  if (!d.classList.contains("booting")) return;
-  d.classList.add("booted");
-  d.classList.remove("booting");
-  setTimeout(() => $("splash")?.remove(), 700);
+  if (leaving || !d.classList.contains("booting")) return;
+  leaving = true;
+  const open = () => {
+    d.classList.add("booted");
+    d.classList.remove("booting");
+    setTimeout(() => $("splash")?.remove(), 900);
+  };
+  const { quick = true, start = 0 } = window.splash || {};
+  if (quick) return open();
+  const t = start ? performance.now() - start : 0;
+  const reps = Math.max(1, Math.ceil((t - REPS_FROM) / REP_MS));
+  setTimeout(() => {
+    d.classList.add("sp-cheer");
+    setTimeout(open, JUMP_MS);
+  }, REPS_FROM + reps * REP_MS - t);
 }
 
 async function loadAuth() {
@@ -861,6 +970,7 @@ $("staffLoginBtn").addEventListener("click", () => signInWithCollegeGoogle({ sta
 $("logoutBtn").addEventListener("click", async () => {
   try {
     localStorage.setItem("signedOut", "1");
+    localStorage.removeItem("appPopupAt"); // the next sign-in may show the app popup again
   } catch {
     // private mode
   }
@@ -871,6 +981,7 @@ $("logoutBtn").addEventListener("click", async () => {
       // ignore
     }
   }
+  await stopPush();
   await api("/api/auth/logout", { method: "POST" });
   state.authUser = null;
   state.currentPassStudent = null;

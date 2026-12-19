@@ -12,7 +12,7 @@ import {
   openActionMenu,
   showDialog,
   toast,
-} from "/shared.js?v=27";
+} from "/shared.js?v=28";
 import { mascot, setMood } from "/mascot.js?v=23";
 
 // One script for the three admin screens: dashboard, members, settings.

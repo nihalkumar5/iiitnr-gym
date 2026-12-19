@@ -1,6 +1,6 @@
 // First-login onboarding: Rep, the mascot, asks one question at a time in a
 // speech bubble, types it out, then reacts to each answer.
-import { api, escapeHtml, icon, applyLook, dayPicker, daysToSet, slotsFor } from "/shared.js?v=27";
+import { api, escapeHtml, icon, applyLook, dayPicker, daysToSet, slotsFor } from "/shared.js?v=28";
 import { mascot, setMood, hop, cloud } from "/mascot.js?v=23";
 
 const GOALS = [
@@ -161,23 +161,61 @@ export function runOnboarding({ student, user, timing, gymName, onDone }) {
       mood: () => targetMood(answers.days.size),
       say: () => "Which days will you train?",
       hint: () => targetLine(answers.days.size),
-      render: () => `<div class="ob-in" id="obDays"></div><p class="ob-dayline ob-in" style="--i:1" id="obDayLine"></p>`,
+      render: () => `
+        <div class="ob-presets ob-in" role="group" aria-label="Quick picks">
+          <button type="button" data-preset="1,3,5"><b>3 days</b><small>Mon Wed Fri</small></button>
+          <button type="button" data-preset="1,2,4,5"><b>4 days</b><small>Mon Tue Thu Fri</small></button>
+          <button type="button" data-preset="1,2,3,4,5"><b>5 days</b><small>Weekdays</small></button>
+          <button type="button" data-preset="1,2,3,4,5,6,7"><b>Every day</b><small>No days off</small></button>
+        </div>
+        <div class="ob-in ob-week" style="--i:1" id="obDays"></div>
+        <div class="ob-load ob-in" style="--i:2" aria-live="polite">
+          <div class="ob-bar" id="obBar" aria-hidden="true"></div>
+          <p id="obDayLine"></p>
+        </div>`,
       bind: (root) => {
-        const line = () => {
-          const n = answers.days.size;
-          root.querySelector("#obDayLine").innerHTML = n ? `<strong>${n}</strong> ${n === 1 ? "day" : "days"} a week. Rest days won't break your streak.` : "Pick at least one day.";
+        const picker = root.querySelector("#obDays");
+        // a barbell that loads one plate per training day, on both sides
+        const plates = (n) => {
+          const side = Array.from({ length: 7 }, (_, i) => `<i class="${i < n ? "on" : ""}" style="--k:${i}"></i>`).join("");
+          return `<span class="ob-side l">${side}</span><span class="ob-pole"></span><span class="ob-side r">${side}</span>`;
         };
-        dayPicker(root.querySelector("#obDays"), answers.days, () => {
-          line();
+        const update = () => {
           const n = answers.days.size;
+          root.querySelector("#obBar").innerHTML = plates(n);
+          root.querySelector("#obDayLine").innerHTML = n
+            ? `<strong>${n} ${n === 1 ? "day" : "days"} a week</strong> · about ${Math.round(n * 4.3)} sessions a month. Rest days won't break your streak.`
+            : "Pick at least one day.";
+          // rest days get a small moon
+          picker.querySelectorAll("button").forEach((b) => b.toggleAttribute("data-rest", !answers.days.has(Number(b.dataset.day))));
+          root.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("on", b.dataset.preset === [...answers.days].sort((x, y) => x - y).join(",")));
           if (n) {
             setMood(root.querySelector(".ob-mascot"), targetMood(n));
             const hint = root.querySelector(".ob-hint");
             if (hint) hint.textContent = targetLine(n);
           }
           refresh();
+        };
+        dayPicker(picker, answers.days, () => {
+          update();
+          const last = picker.querySelector("button.on:focus") || picker.querySelector("button:focus");
+          last?.classList.remove("pop");
+          void last?.offsetWidth;
+          last?.classList.add("pop");
         });
-        line();
+        root.querySelector(".ob-presets").addEventListener("click", (e) => {
+          const b = e.target.closest("[data-preset]");
+          if (!b) return;
+          answers.days.clear();
+          b.dataset.preset.split(",").forEach((d) => answers.days.add(Number(d)));
+          picker.querySelectorAll("button").forEach((x) => {
+            const on = answers.days.has(Number(x.dataset.day));
+            x.classList.toggle("on", on);
+            x.setAttribute("aria-pressed", on);
+          });
+          update();
+        });
+        update();
       },
       valid: () => answers.days.size > 0,
     },

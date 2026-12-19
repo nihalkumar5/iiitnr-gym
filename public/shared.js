@@ -213,10 +213,82 @@ export function chime(kind = "ok") {
   }
 }
 
+// ---- Push: reaches this phone even when the app is closed ----
+// Each device signs up with the server; /sw.js shows what arrives.
+export const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+export function pushState() {
+  if (!canPush) return "none";
+  if (Notification.permission === "denied") return "blocked";
+  try {
+    return Notification.permission === "granted" && getPref("notify") && localStorage.getItem("pushOn") === "1" ? "on" : "off";
+  } catch {
+    return "off";
+  }
+}
+const markPush = (on) => {
+  try {
+    if (on) localStorage.setItem("pushOn", "1");
+    else localStorage.removeItem("pushOn");
+  } catch {
+    // private mode
+  }
+};
+const workerReady = () =>
+  Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error("This browser isn't ready for notifications. Reload and try again.")), 8000))]);
+
+async function subscribeDevice() {
+  const reg = await workerReady();
+  const { key } = await api("/api/push");
+  const want = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  let sub = await reg.pushManager.getSubscription();
+  // Signed up with an older server key: start again
+  const has = sub?.options?.applicationServerKey && new Uint8Array(sub.options.applicationServerKey);
+  if (has && (has.length !== want.length || has.some((b, i) => b !== want[i]))) {
+    await sub.unsubscribe();
+    sub = null;
+  }
+  sub = sub || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want }));
+  await api("/api/push", { method: "POST", body: JSON.stringify(sub) });
+  markPush(true);
+}
+// Call from a tap: the browser asks for permission. Returns the new pushState()
+export async function turnOnPush() {
+  if (!canPush) return "none";
+  if ((await Notification.requestPermission()) !== "granted") return pushState();
+  setPref("notify", true);
+  await subscribeDevice();
+  return pushState();
+}
+export async function stopPush() {
+  markPush(false);
+  if (!canPush) return;
+  try {
+    const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    if (!sub) return;
+    await api("/api/push", { method: "DELETE", body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
+    await sub.unsubscribe();
+  } catch {
+    // nothing to stop
+  }
+}
+// The server pushed while the app is on screen: show it here instead
+navigator.serviceWorker?.addEventListener("message", (e) => {
+  if (e.data?.type !== "push") return;
+  const { title, body, tag } = e.data.msg || {};
+  if (title) notify({ title, body, tag, sound: "ping" });
+  emitLive("buddy");
+});
+
+const told = new Set(); // the same news can arrive by push and by live update
 // One call for "tell them": the app's toast and chime when they're looking,
 // a phone notification when the app is in the background (if they allowed it)
-export async function notify({ title, body = "", tone = "ok", tag = "gym", sound = "ok" }) {
+export async function notify({ title, body = "", tone = "ok", tag = "gym", sound = "ok", pushed = false }) {
   const away = document.visibilityState !== "visible";
+  if (pushed && away && pushState() === "on") return; // the push has it
+  if (/^(ping|friend|buddy)-/.test(tag)) {
+    if (told.has(tag)) return;
+    told.add(tag);
+  }
   if (away && getPref("notify") && "Notification" in window && Notification.permission === "granted") {
     try {
       const reg = await navigator.serviceWorker?.getRegistration();
@@ -245,7 +317,7 @@ function addNotifySettings() {
         <input type="checkbox" class="ns-switch" data-pref="${key}" ${getPref(key) && (key !== "notify" || (can && Notification.permission === "granted")) ? "checked" : ""} ${key === "notify" && !can ? "disabled" : ""} />
       </label>`;
     spot.innerHTML =
-      row("notify", "Notifications", can ? "When a friend pings you, or the gate checks you in, even with the app in the background" : "This browser can't show notifications") +
+      row("notify", "Notifications", can ? "Buddy pings and requests reach you even with the app closed" : "This browser can't show notifications") +
       row("sound", "Sound", "A short chime with each notification") +
       `<button type="button" class="ns-test">${icon("bell")}<span>Try it</span></button>`;
     spot.addEventListener("change", async (e) => {
@@ -260,6 +332,11 @@ function addNotifySettings() {
         }
       }
       setPref(box.dataset.pref, box.checked);
+      if (box.dataset.pref === "notify") {
+        // 401: an admin or guard with no pass of their own has no buddies to hear from
+        if (!box.checked) stopPush();
+        else if (canPush) subscribeDevice().catch((err) => err.status === 401 || toast(err.message, "error"));
+      }
       if (box.dataset.pref === "sound" && box.checked) chime("ok");
     });
     spot.querySelector(".ns-test").addEventListener("click", () => {
@@ -553,6 +630,7 @@ export async function signOut() {
   } catch {
     // private mode
   }
+  await stopPush();
   await api("/api/auth/logout", { method: "POST" }).catch(() => {});
   window.location.href = "/";
 }
@@ -704,6 +782,8 @@ export function initShell(activeKey, onStatusUpdate, onAuthReady) {
       renderNavForRole(activeKey, authData);
       if (roleOf(authData) === "gatekeeper" && LOOK_PAGES.has(activeKey)) return window.location.replace("/gate");
       fillAccountMenu(authData);
+      // Notifications are on here: keep this device signed up, for whoever is signed in now
+      if (authData?.student && canPush && Notification.permission === "granted" && getPref("notify")) subscribeDevice().catch(() => {});
       if (LOOK_PAGES.has(activeKey)) applyLook(authData?.student?.gender);
       if (onAuthReady) onAuthReady(authData);
     } catch (err) {

@@ -4,10 +4,10 @@ const SHELL = "shell-v10"; // bump when a picture changes: pictures are kept unt
 const MINE = "mine-v1"; // this student's own data; wiped on sign-out
 const PAGES = ["/", "/progress", "/profile"];
 const FILES = [
-  "/styles.css?v=78", "/student.js?v=38", "/progress.js?v=23", "/profile.js?v=27",
-  "/shared.js?v=27", "/mascot.js?v=23", "/onboarding.js?v=24", "/buddies.js?v=2", "/vendor/qrcode.min.js",
+  "/styles.css?v=85", "/student.js?v=42", "/progress.js?v=24", "/profile.js?v=28",
+  "/shared.js?v=28", "/mascot.js?v=23", "/onboarding.js?v=26", "/buddies.js?v=3", "/vendor/qrcode.min.js",
   "/iiitnr-logo.png", "/icon-192.png", "/icon-512.png", "/manifest.json",
-  "/rep/rep-happy.webp", "/rep/rep-excited.webp", "/rep/rep-sleepy.webp", "/rep/rep-fired.webp",
+  "/rep/rep-happy.webp", "/rep/rep-lift.webp", "/rep/rep-excited.webp", "/rep/rep-sleepy.webp", "/rep/rep-fired.webp",
   "/rep/disk-happy.webp", "/rep/sip-happy.webp", "/rep/twins-happy.webp",
 ];
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com", "api.fontshare.com", "cdn.fontshare.com"];
@@ -101,15 +101,49 @@ self.addEventListener("fetch", (e) => {
   else e.respondWith(freshFirst(request, url.pathname + url.search));
 });
 
-// Tapping a notification opens the app (or brings it to the front)
-self.addEventListener("notificationclick", (e) => {
-  e.notification.close();
-  const target = e.notification.data?.url || "/";
+// A push from the server: works with the app closed. If the app is on screen it
+// shows its own toast instead, so nobody is told twice.
+self.addEventListener("push", (e) => {
+  let msg = {};
+  try {
+    msg = e.data?.json() || {};
+  } catch {
+    // not one of ours: show a plain notification below
+  }
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
-      const open = wins.find((w) => new URL(w.url).origin === location.origin);
-      if (open) return open.focus().then(() => open.navigate?.(target));
-      return self.clients.openWindow(target);
+      const seen = wins.filter((w) => w.visibilityState === "visible" && new URL(w.url).origin === location.origin);
+      if (seen.length) return seen.forEach((w) => w.postMessage({ type: "push", msg }));
+      return self.registration.showNotification(msg.title || "IIIT-NR Gym", {
+        body: msg.body || "",
+        tag: msg.tag || "gym",
+        renotify: msg.kind === "ping",
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        vibrate: [60, 40, 60],
+        data: { url: msg.url || "/", from: msg.from },
+        actions: msg.kind === "ping" && msg.from ? [{ action: "On my way!", title: "On my way!" }, { action: "Not today", title: "Not today" }] : [],
+      });
     })
+  );
+});
+
+// Tapping a notification opens the app (or brings it to the front). A ping can
+// be answered right from the notification.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const { url = "/", from } = e.notification.data || {};
+  const openApp = async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const open = wins.find((w) => new URL(w.url).origin === location.origin);
+    if (!open) return self.clients.openWindow(url);
+    await open.focus();
+    return open.navigate?.(url);
+  };
+  if (!e.action || !from) return e.waitUntil(openApp());
+  e.waitUntil(
+    fetch("/api/friends/ping", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: from, message: e.action }) })
+      .then((res) => (res.ok ? null : openApp()))
+      .catch(openApp)
   );
 });
