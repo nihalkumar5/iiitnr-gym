@@ -5403,13 +5403,13 @@ body:is([data-page="profile"], [data-page="members"]) .stack-form .btn-primary {
 .gt-stage { position: relative; overflow: hidden; height: min(52dvh, 440px); min-height: 340px; border-radius: 32px; background: #1c1917; color: #fff; }
 .gt-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .gt-stage .hidden { display: none !important; }
-.gt-frame { position: absolute; z-index: 1; left: 50%; top: calc(50% - 38px); width: min(62%, 240px); aspect-ratio: 1; transform: translate(-50%, -50%); opacity: 0; transition: opacity 0.3s; }
+.gt-frame { position: absolute; z-index: 1; left: 50%; top: calc(50% - 38px); width: min(62%, 240px); aspect-ratio: 1; transform: translate(-50%, -50%); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
 .gt-stage.live .gt-frame { opacity: 1; box-shadow: 0 0 0 900px rgba(20, 17, 15, 0.45); border-radius: 34px; }
 .gt-frame svg { position: absolute; inset: -3%; width: 106%; height: 106%; overflow: visible; }
 .gt-frame path { fill: none; stroke: var(--fl-lime); stroke-width: 3.4; stroke-linecap: round; }
 .gt-laser { position: absolute; left: 8%; right: 8%; height: 3px; border-radius: 3px; background: var(--fl-lime); animation: gt-sweep 2.2s ease-in-out infinite alternate; }
 @keyframes gt-sweep { from { top: 8%; } to { top: 92%; } }
-.gt-idle { position: absolute; inset: 0 0 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 10px 24px 0; }
+.gt-idle { position: absolute; z-index: 2; inset: 0 0 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 10px 24px 0; cursor: pointer; }
 .gt-idle .gt-rep { line-height: 0; margin-bottom: 10px; }
 .gt-idle .mascot-shadow { opacity: 0.4; }
 .gt-idle strong { font: 700 1.45rem/1.1 var(--fl-font); letter-spacing: -0.035em; }

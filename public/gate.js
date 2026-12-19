@@ -383,7 +383,7 @@ async function startCamera() {
   cam.starting = true;
   let stream = null;
   try {
-    stopCamera();
+    if (cam.stream) stopCamera();
     cam.wanted = true;
     cameraSays("Opening the camera…");
     stream = await openStream();
@@ -481,7 +481,11 @@ function scanLoop() {
   cam.timer = requestAnimationFrame(scanLoop);
 }
 
-$("tapToScan")?.addEventListener("click", () => startCamera());
+$("scannerOverlay")?.addEventListener("click", () => startCamera());
+$("tapToScan")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  startCamera();
+});
 $("typeRollBtn")?.addEventListener("click", () => {
   const input = $("manualCodeInput");
   input?.scrollIntoView({ behavior: "smooth", block: "center" });
