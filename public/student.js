@@ -1,6 +1,6 @@
 import { $, api, escapeHtml, initShell, daysToSet, showDialog, openActionMenu, slotsFor, toast, crowdOf, notify, chime, getPref, onLive, icon, stopPush } from "/shared.js?v=29";
 import { runOnboarding } from "/onboarding.js?v=27";
-import { initBuddies } from "/buddies.js?v=4";
+import { initBuddies } from "/buddies.js?v=5";
 import { mascot, setMood } from "/mascot.js?v=23";
 
 const state = {

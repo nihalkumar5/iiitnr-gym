@@ -12,6 +12,7 @@ let friends = [];
 let known = null; // link id -> status, to notice new requests and accepted ones
 let loadedAt = 0;
 let waitTimer = null;
+let sending = 0; // taps the server hasn't answered yet: the card already shows their result
 
 export function initBuddies() {
   if (started) return;
@@ -37,11 +38,14 @@ function showIfAsked() {
 }
 
 async function load() {
+  let fresh;
   try {
-    ({ friends } = await api("/api/friends"));
+    fresh = (await api("/api/friends")).friends;
   } catch {
     return; // offline or signed out mid-way: leave the card as it was
   }
+  if (sending) return; // older than what's on screen; the tap reloads when it's done
+  friends = fresh;
   loadedAt = Date.now();
   tellNews();
   render();
@@ -86,7 +90,7 @@ function row(f) {
         asks ? `<div class="bd-replies">${REPLIES.map((r) => `<button type="button" data-reply="${Number(f.id)}" data-text="${escapeHtml(r)}">${escapeHtml(r)}</button>`).join("")}</div>` : ""
       }</div>`
     : "";
-  return `<li class="bd-${f.status} ${f.inside ? "is-in" : ""}">${face(f.name, f.photo)}<div class="who"><strong>${name}</strong><span>${status}</span></div><div class="bd-actions">${actions}</div>${bubble}</li>`;
+  return `<li class="bd-${f.status} ${f.inside ? "is-in" : ""} ${f.justSent ? "just-sent" : ""}">${face(f.name, f.photo)}<div class="who"><strong>${name}</strong><span>${status}</span></div><div class="bd-actions">${actions}</div>${bubble}</li>`;
 }
 
 function render() {
@@ -183,24 +187,39 @@ $("buddyList")?.addEventListener("click", async (e) => {
   if (d.more) {
     return openActionMenu(b, [{ label: "Remove buddy", icon: "trash", tone: "danger", onClick: () => removeBuddy(d.more, d.name) }]);
   }
-  b.disabled = true;
+  if (d.reply) return sendPing(friend(d.reply), d.text);
+  const f = friends.find((x) => String(x.link_id) === (d.accept || d.remove));
+  if (!f) return;
+  if (d.accept) {
+    known?.set(d.accept, "friend");
+    chime("ok");
+    toast(`You and ${first(f.name)} can ping each other now`, "ok", "Gym buddies!");
+    return now(
+      () => Object.assign(f, { status: "friend", wait: 0, ping: null }),
+      () => api(`/api/friends/${encodeURIComponent(d.accept)}/accept`, { method: "POST" })
+    );
+  }
+  now(
+    () => (friends = friends.filter((x) => x !== f)),
+    () => api(`/api/friends/${encodeURIComponent(d.remove)}`, { method: "DELETE" })
+  );
+});
+
+// Show the result of a tap at once, then tell the server. If it says no, the
+// card goes back to the truth and says why.
+async function now(change, request) {
+  sending++;
+  change();
+  render();
   try {
-    if (d.accept) {
-      known?.set(d.accept, "friend");
-      await api(`/api/friends/${encodeURIComponent(d.accept)}/accept`, { method: "POST" });
-      chime("ok");
-      toast(`You and ${first(d.name)} can ping each other now`, "ok", "Gym buddies!");
-    } else if (d.remove) {
-      await api(`/api/friends/${encodeURIComponent(d.remove)}`, { method: "DELETE" });
-    } else if (d.reply) {
-      await sendPing(friend(d.reply), d.text);
-    }
+    return await request();
   } catch (err) {
     toast(err.message, "error");
+  } finally {
+    sending--;
+    if (!sending) load();
   }
-  b.disabled = false;
-  load();
-});
+}
 
 async function removeBuddy(link, name) {
   const ok = await showDialog({ title: `Remove ${first(name)}?`, message: "You'll stop seeing each other in the gym, and can't ping each other.", icon: "trash", tone: "danger", confirmText: "Remove" });
@@ -214,10 +233,18 @@ async function removeBuddy(link, name) {
 }
 
 async function sendPing(to, message) {
-  const { devices } = await api("/api/friends/ping", { method: "POST", body: JSON.stringify({ to: to.id, message }) });
+  if (!to || to.wait) return; // a second tap on the way out
   chime("ping");
   navigator.vibrate?.(30);
-  toast(devices ? "Sent to their phone" : "They'll see it when they open the app", "ok", `Pinged ${first(to.name)}`);
+  toast(message, "ok", `Pinged ${first(to.name)}`);
+  const res = await now(
+    () => {
+      Object.assign(to, { wait: 10, justSent: true });
+      if (to.ping) to.ping.answered = true;
+    },
+    () => api("/api/friends/ping", { method: "POST", body: JSON.stringify({ to: to.id, message }) })
+  );
+  if (res && !res.devices) toast("They'll see it when they open the app", "ok", `Pinged ${first(to.name)}`);
 }
 
 // ---- Ping: pick a line, one tap sends it ----
@@ -256,18 +283,13 @@ function openPing(to) {
   document.addEventListener("keydown", onKey, true);
   wrap.querySelector(".dlg-backdrop").addEventListener("click", close);
   wrap.querySelector(".bs-x").addEventListener("click", close);
-  wrap.querySelector(".bs-lines").addEventListener("click", async (e) => {
+  wrap.querySelector(".bs-lines").addEventListener("click", (e) => {
     const b = e.target.closest("[data-say]");
     if (!b || wrap.classList.contains("sending")) return;
     wrap.classList.add("sending");
     b.classList.add("go");
-    try {
-      await sendPing(to, MESSAGES[Number(b.dataset.say)]);
-    } catch (err) {
-      toast(err.message, "error");
-    }
-    close();
-    load();
+    sendPing(to, MESSAGES[Number(b.dataset.say)]);
+    setTimeout(close, 170); // long enough to see the line take off
   });
   requestAnimationFrame(() => wrap.classList.add("open"));
   setTimeout(() => wrap.querySelector("[data-say]").focus({ preventScroll: true }), 60);

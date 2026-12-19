@@ -128,9 +128,9 @@ const pushAccepted = (link, by) =>
 
 // Notify every device this member turned notifications on for. Returns how many
 // it reached. Awaited, because a serverless function stops once it has answered.
-async function pushTo(studentId, payload) {
+async function pushTo(studentId, payload, devices = store.pushSubsOf(studentId)) {
   try {
-    const subs = await store.pushSubsOf(studentId);
+    const subs = await devices;
     const results = await Promise.all(
       subs.map(async (sub) => {
         const r = await sendPush(sub, payload, {
@@ -1114,14 +1114,14 @@ async function handleApi(req, res, url) {
     if (!me) return sendJson(res, 401, { error: "Sign in first" });
 
     if (pathname === "/api/friends" && method === "GET") {
-      const links = await store.friendLinksOf(me.id);
-      const inside = new Set((await store.insideVisits()).map((v) => Number(v.student_id)));
+      const [links, visits] = await Promise.all([store.friendLinksOf(me.id), store.insideVisits()]);
+      const inside = new Set(visits.map((v) => Number(v.student_id)));
       const now = nowLocalIso();
+      const others = await Promise.all(links.map((l) => store.getStudent(Number(l.from_id) === Number(me.id) ? l.to_id : l.from_id)));
       const people = [];
-      for (const link of links) {
-        const otherId = Number(link.from_id) === Number(me.id) ? link.to_id : link.from_id;
-        const other = await store.getStudent(otherId);
-        if (!other) continue;
+      links.forEach((link, i) => {
+        const other = others[i];
+        if (!other) return;
         const status = link.status === "accepted" ? "friend" : Number(link.from_id) === Number(me.id) ? "outgoing" : "incoming";
         people.push({
           link_id: link.id,
@@ -1134,7 +1134,7 @@ async function handleApi(req, res, url) {
           id: other.id,
           ...(status === "friend" ? pingState(link.pings?.[me.id], link.pings?.[other.id], now) : {}),
         });
-      }
+      });
       const order = { incoming: 0, friend: 1, outgoing: 2 };
       people.sort((a, b) => order[a.status] - order[b.status] || Number(b.inside || 0) - Number(a.inside || 0) || a.name.localeCompare(b.name));
       return sendJson(res, 200, { friends: people });
@@ -1187,30 +1187,38 @@ async function handleApi(req, res, url) {
 
     if (pathname === "/api/friends/ping" && method === "POST") {
       const body = await readJsonBody(req);
-      const to = await store.getStudent(Number(body.to));
-      const link = to && (await store.friendLinkBetween(me.id, to.id));
-      if (!link || link.status !== "accepted") return sendJson(res, 403, { error: "You can only ping your friends" });
+      const toId = Number(body.to);
+      // Everything that doesn't wait for something else goes at the same time
+      const devices = store.pushSubsOf(toId);
+      devices.catch(() => {}); // pushTo reports it
+      const [to, link, last, lastBack] = await Promise.all([
+        store.getStudent(toId),
+        store.friendLinkBetween(me.id, toId),
+        store.lastPing(me.id, toId),
+        store.lastPing(toId, me.id),
+      ]);
+      if (!to || !link || link.status !== "accepted") return sendJson(res, 403, { error: "You can only ping your friends" });
       const at = (p) => p && { message: p.message, at: p.created_at };
-      const [mine, theirs] = await Promise.all([store.lastPing(me.id, to.id), store.lastPing(to.id, me.id)]);
       const now = nowLocalIso();
-      const wait = pingWait(at(mine), at(theirs), now);
+      const wait = pingWait(at(last), at(lastBack), now);
       if (wait > 0) return sendJson(res, 429, { error: `You just pinged ${firstName(to.name)}. Try again in ${wait} min.` });
       const message = PING_MESSAGES.includes(body.message) ? body.message : PING_MESSAGES[0];
-      const id = await store.addPing(me.id, to.id, message, now);
-      const [, devices] = await Promise.all([
-        broadcastUpdate("ping"),
-        pushTo(to.id, { kind: "ping", title: `${firstName(me.name)}: ${message}`, body: "From your gym buddy", tag: `ping-${id}`, url: "/#buddies", from: Number(me.id) }),
+      const { id, saved } = store.addPing(me.id, to.id, message, now);
+      const [, reached] = await Promise.all([
+        saved.then(() => broadcastUpdate("ping")), // open pages read it back, so it has to be saved first
+        pushTo(to.id, { kind: "ping", title: `${firstName(me.name)}: ${message}`, body: "From your gym buddy", tag: `ping-${id}`, url: "/#buddies", from: Number(me.id) }, devices),
       ]);
-      return sendJson(res, 200, { ok: true, devices });
+      return sendJson(res, 200, { ok: true, devices: reached });
     }
 
     if (pathname === "/api/pings" && method === "GET") {
       const pings = await store.takeUnseenPings(me.id);
+      const senders = await Promise.all(pings.map((p) => store.getStudent(p.from_id)));
       const out = [];
-      for (const p of pings) {
-        const from = await store.getStudent(p.from_id);
+      pings.forEach((p, i) => {
+        const from = senders[i];
         if (from) out.push({ id: String(p.id), from: from.name, photo: from.photo || "", message: p.message, at: p.created_at });
-      }
+      });
       return sendJson(res, 200, { pings: out });
     }
     return sendJson(res, 404, { error: "Not found" });
